@@ -71,26 +71,36 @@ interface EnhancedMessage extends Message {
   analysis?: AIAnalysis;
 }
 
-const SESSION_STORAGE_KEY = 'haunted_session_id';
+const SESSION_STORAGE_PREFIX = 'haunted_session_id';
 
-function loadOrCreateSessionId(): string {
-  try {
-    const saved = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (saved) return saved;
-  } catch {
-    /* ignore storage errors */
-  }
+function sessionKeyFor(userId?: string | null): string {
+  return `${SESSION_STORAGE_PREFIX}:${userId || 'guest'}`;
+}
+
+function createFreshSessionId(userId?: string | null): string {
   const fresh = `session-${Math.random().toString(36).substring(2, 11)}`;
   try {
-    localStorage.setItem(SESSION_STORAGE_KEY, fresh);
+    localStorage.setItem(sessionKeyFor(userId), fresh);
   } catch {
     /* ignore storage errors */
   }
   return fresh;
 }
 
+function loadOrCreateSessionId(userId?: string | null): string {
+  try {
+    const saved = localStorage.getItem(sessionKeyFor(userId));
+    if (saved) return saved;
+  } catch {
+    /* ignore storage errors */
+  }
+  return createFreshSessionId(userId);
+}
+
 const App = () => {
-  const [sessionId, setSessionId] = useState<string>(() => loadOrCreateSessionId());
+  const { user } = useAuth();
+  const [sessionId, setSessionId] = useState<string>(() => loadOrCreateSessionId(null));
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
   // Seance mode state for chat feature
   const seanceMode = useSeanceMode(sessionId);
   const { rooms, fetchRooms } = useRooms();
@@ -105,9 +115,33 @@ const App = () => {
   const [showMemoryVault, setShowMemoryVault] = useState(false);
   const [showSentimentDashboard, setShowSentimentDashboard] = useState(false);
   // Memory, sentiment and relationship updates now run server-side during chat send (B6, D1)
-  const { user } = useAuth();
   const { saveSessionToStorage } = useChatHistory();
   const { rituals, loading: ritualsLoading, fetchRituals } = usePersonalRituals();
+
+  // B18: Never share a chat session across accounts on the same browser.
+  useEffect(() => {
+    const currentId = user?.id ?? null;
+    if (prevUserIdRef.current === undefined) {
+      prevUserIdRef.current = currentId;
+      if (currentId) {
+        setSessionId(loadOrCreateSessionId(currentId));
+      }
+      return;
+    }
+    if (prevUserIdRef.current !== currentId) {
+      prevUserIdRef.current = currentId;
+      spokenGhostIds.current.clear();
+      setCurrentAnalysis(null);
+      setSessionId(currentId ? loadOrCreateSessionId(currentId) : createFreshSessionId(null));
+    }
+  }, [user?.id]);
+
+  const startNewConversation = useCallback(() => {
+    spokenGhostIds.current.clear();
+    setCurrentAnalysis(null);
+    setMessages([]);
+    setSessionId(createFreshSessionId(user?.id ?? null));
+  }, [user?.id]);
   // Track previous room for leave ritual
   const prevRoomRef = useRef<{ id: number; name: string } | null>(null);
 
@@ -197,34 +231,38 @@ const App = () => {
 
   const [messages, setMessages] = useState<EnhancedMessage[]>([]);
 
-  // Fetch AI-generated greeting on first load
+  // B8: Load existing conversation history for the saved session; fetch greeting only if empty.
   useEffect(() => {
-    const fetchAIGreeting = async () => {
-      // Dynamic fallback greetings array for variety
+    let cancelled = false;
+    const loadSessionOrGreeting = async () => {
       const fallbackGreetings = [
         '👻 *A spectral presence stirs in the shadows...* Welcome, mortal soul, to this haunted realm...',
         '🌙 *The ancient walls whisper your name...* Another visitor crosses the veil into our ethereal domain...',
-        '🕯️ *Candles flicker with otherworldly energy...* What brings you to our spectral gathering, brave wanderer?',
-        '💀 *The spirits sense a new presence...* Step forward into the mist, for the dead have much to share...',
-        '🔮 *Mystical energies swirl around you...* Welcome to the crossroads between worlds, dear traveler...',
-        '🌫️ *From beyond the veil, we sense your arrival...* The haunted halls await your presence...',
-        '👁️ *Ancient eyes observe your every step...* Enter, if you dare, into our realm of eternal mystery...',
-        '🦇 *Night creatures herald your approach...* The mansion doors creak open to receive another soul...',
-        '⚰️ *Restless spirits gather to greet you...* What secrets do you seek in this place between life and death?',
-        '🌟 *Ethereal winds carry whispers of welcome...* Join us in this timeless dance of the supernatural...'
       ];
-      
+
       try {
-        // Clear any existing messages to ensure fresh start
+        const existing = await api.get(`/api/chat/history/${encodeURIComponent(sessionId)}`);
+        if (cancelled) return;
+        if (Array.isArray(existing) && existing.length > 0) {
+          existing.forEach((m: any) => {
+            if (m.isGhost && m.id) spokenGhostIds.current.add(m.id);
+          });
+          setMessages(existing);
+          return;
+        }
+      } catch {
+        // Fall through to greeting if session history is empty or unavailable.
+      }
+
+      if (cancelled) return;
+      try {
         setMessages([]);
-        
         const data = await api.get('/api/chat/greeting', { t: Date.now() }, {
           headers: { 'Cache-Control': 'no-cache' }
         });
-        
+        if (cancelled) return;
         const uniqueId = `welcome-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        const greetingContent = data.greeting || fallbackGreetings[Math.floor(Math.random() * fallbackGreetings.length)];
-        
+        const greetingContent = data.greeting || fallbackGreetings[0];
         setMessages([
           {
             id: uniqueId,
@@ -234,37 +272,25 @@ const App = () => {
           }
         ]);
       } catch (error) {
+        if (cancelled) return;
         console.warn('Failed to fetch AI greeting, using fallback:', error);
-        const randomGreeting = fallbackGreetings[Math.floor(Math.random() * fallbackGreetings.length)];
         const uniqueId = `welcome-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        
         setMessages([
           {
             id: uniqueId,
-            content: randomGreeting,
+            content: fallbackGreetings[Math.floor(Math.random() * fallbackGreetings.length)],
             isGhost: true,
             timestamp: new Date().toISOString(),
           }
         ]);
       }
     };
-    
-    fetchAIGreeting();
-    
-    // Cleanup function to prevent any lingering effects
+
+    loadSessionOrGreeting();
     return () => {
-      // Clear any potential cached greeting data
-      if ('caches' in window) {
-        caches.keys().then(names => {
-          names.forEach(name => {
-            if (name.includes('greeting')) {
-              caches.delete(name);
-            }
-          });
-        });
-      }
+      cancelled = true;
     };
-  }, []);
+  }, [sessionId]);
 
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -460,7 +486,7 @@ const App = () => {
     isSupported
   } = useBackgroundMusic();
 
-  const { currentAnalysis: aiAnalysis, updateAnalysis } = useAIAnalysis();
+  const { currentAnalysis: aiAnalysis } = useAIAnalysis();
   const { currentAnalysis: imageAnalysis } = useImageAnalysis();
 
   // Notification system
@@ -1153,11 +1179,19 @@ const App = () => {
                 >
                   ⚙️
                 </button>
+                {/* New Conversation (B8) */}
+                <button
+                  onClick={startNewConversation}
+                  className="px-2 py-1 bg-purple-800/70 hover:bg-purple-700 rounded text-xs"
+                  title="Start a new conversation"
+                >
+                  New Chat
+                </button>
                 {/* Auth / Account */}
                 {user ? (
                   <div className="flex items-center space-x-2">
                     <div className="text-sm text-purple-200">{user.email}</div>
-                    <button onClick={() => { localStorage.removeItem('jwt'); localStorage.removeItem('haunted_user'); window.location.reload(); }} className="px-2 py-1 bg-haunted-800 rounded">Sign out</button>
+                    <button onClick={() => { localStorage.removeItem('jwt'); localStorage.removeItem('haunted_user'); localStorage.removeItem(sessionKeyFor(user.id)); localStorage.removeItem(sessionKeyFor(null)); window.location.reload(); }} className="px-2 py-1 bg-haunted-800 rounded">Sign out</button>
                   </div>
                 ) : (
                   <button onClick={() => setShowAuth(true)} className="px-2 py-1 bg-haunted-800 rounded" aria-label="Sign in" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setShowAuth(true); }}>Sign in</button>
@@ -1200,9 +1234,10 @@ const App = () => {
                     />
                   )}
                   
-                  {/* Image Upload */}
+                  {/* Image Upload (B21: send directly to chat once instead of calling Gemini twice) */}
                   {appSettings.imageAnalysisEnabled && (
                     <ImageUpload 
+                      onImageSelected={(imageBase64) => sendMessage('I shared an image with you. What do you sense in it?', imageBase64)}
                       onImageAnalyzed={handleImageAnalyzed}
                       personalityId={appSettings.ghostPersonality.id}
                       defaultAnalysisGenre={appSettings.defaultAnalysisGenre}

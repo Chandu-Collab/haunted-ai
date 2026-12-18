@@ -29,6 +29,11 @@ export interface SentimentAnalysis {
   contextualFactors: Record<string, any>;
 }
 
+export interface RelationshipMilestone {
+  status: string;
+  at?: string;
+}
+
 export interface GhostRelationship {
   status: string;
   trust: number;
@@ -38,7 +43,7 @@ export interface GhostRelationship {
   conversationCount: number;
   totalInteractionTime: number;
   lastInteraction?: string;
-  milestones?: string[];
+  milestones?: Array<string | RelationshipMilestone>;
   isNew: boolean;
 }
 

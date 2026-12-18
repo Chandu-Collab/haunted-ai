@@ -27,16 +27,28 @@ export interface ActiveStory {
   isMultiPart?: boolean;
 }
 
+export interface StoryOptions {
+  genres: string[];
+  moods: string[];
+  lengths: string[];
+  partsByLength: Record<string, number>;
+}
+
 export const useStorytelling = () => {
   const [activeStory, setActiveStory] = useState<ActiveStory | null>(null);
   const [availableStories, setAvailableStories] = useState<any[]>([]);
+  const [storyOptions, setStoryOptions] = useState<StoryOptions | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchAvailableStories = useCallback(async () => {
     setIsLoading(true);
     try {
-      const stories = await api.get('/api/chat/stories');
+      const [stories, options] = await Promise.all([
+        api.get('/api/chat/stories'),
+        api.get('/api/chat/story-options').catch(() => null),
+      ]);
       setAvailableStories(stories);
+      if (options) setStoryOptions(options as StoryOptions);
     } catch (error) {
       console.error('Error fetching stories:', error);
     } finally {
@@ -143,8 +155,8 @@ export const useStorytelling = () => {
           isActive: true,
           storyLength: result.storyLength || preferences.length as any,
           currentPart: result.currentPart || 1,
-          totalParts: result.totalParts || (preferences.length === 'short' ? 1 : preferences.length === 'medium' ? 3 : 5),
-          isMultiPart: result.isMultiPart || (preferences.length !== 'short')
+          totalParts: result.totalParts ?? storyOptions?.partsByLength?.[preferences.length],
+          isMultiPart: result.isMultiPart ?? ((result.totalParts ?? 1) > 1)
         });
       }
       return result;
@@ -159,6 +171,7 @@ export const useStorytelling = () => {
   return {
     activeStory,
     availableStories,
+    storyOptions,
     isLoading,
     fetchAvailableStories,
     startStory,

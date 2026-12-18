@@ -52,6 +52,10 @@ async def test_ghost_profiles_owner_rules(client):
     )
     assert stats_other.json()["stats"]["timesUsed"] == 2
     assert stats_other.json()["stats"]["userRating"] == 4.0
+    # B22: rater user IDs must never be exposed in public responses
+    assert "ratingsByUser" not in stats_other.json()["stats"]
+    fetched = (await client.get(f"/api/ghosts/{ghost['id']}")).json()
+    assert "ratingsByUser" not in (fetched.get("stats") or {})
 
     assert (
         await client.delete(f"/api/ghosts/{ghost['id']}", headers=other["headers"])

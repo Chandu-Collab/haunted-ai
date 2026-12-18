@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1d26"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#bg)"/>
+  <circle cx="300" cy="120" r="70" fill="#5eead4" opacity="0.1"/>
+  <path d="M80 320 L105 90 L130 320Z" fill="#09131c"/>
+  <path d="M180 320 L215 60 L250 320Z" fill="#0c1a24"/>
+  <path d="M350 320 L385 75 L420 320Z" fill="#0c1a24"/>
+  <path d="M460 320 L490 100 L520 320Z" fill="#09131c"/>
+  <path d="M0 315 Q300 295 600 320 V400 H0Z" fill="#060c14"/>
+  <text x="300" y="370" text-anchor="middle" fill="#5eead4" font-family="system-ui,sans-serif" font-size="16" opacity="0.65">Spectral Forest</text>
+</svg>

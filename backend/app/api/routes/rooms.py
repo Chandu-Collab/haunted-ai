@@ -1,7 +1,5 @@
-import asyncio
 import secrets
 import string
-from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
@@ -10,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import DB, CurrentUser, SettingsDep, ensure_self
 from app.core.rate_limit import limit
 from app.db.base import utcnow
-from app.models import Room, RoomMember
+from app.models import Room, RoomMember, User
 from app.schemas import (
     CreateRoomBody,
     DecorateBody,
@@ -19,6 +17,7 @@ from app.schemas import (
     RoomDetailOut,
     RoomOut,
 )
+from app.services.storage import save_room_wallpaper
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 
@@ -177,11 +176,8 @@ async def upload_wallpaper(
     if not data.startswith(_SIGNATURES):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "File is not a valid image")
 
-    folder = Path(settings.upload_dir) / "room-wallpapers"
-    folder.mkdir(parents=True, exist_ok=True)
-    name = f"{secrets.token_hex(12)}{extension}"
-    await asyncio.to_thread((folder / name).write_bytes, data)
-    return {"url": f"/uploads/room-wallpapers/{name}"}
+    url = await save_room_wallpaper(settings, data, extension)
+    return {"url": url}
 
 
 @router.get("/{room_id}", response_model=RoomDetailOut)
@@ -196,3 +192,31 @@ async def get_room(room_id: int, user: CurrentUser, db: DB) -> RoomDetailOut:
     if room.owner_id != user.id:
         detail.invite_code = None
     return detail
+
+
+@router.get("/{room_id}/members")
+async def list_room_members(room_id: int, user: CurrentUser, db: DB) -> list[dict]:
+    """G2: Return member list for a room."""
+    room = await _get(db, room_id)
+    is_member = await db.scalar(
+        select(RoomMember.id).where(RoomMember.room_id == room_id, RoomMember.user_id == user.id)
+    )
+    if room.privacy != "public" and not is_member:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You are not a member of this room")
+    rows = (
+        await db.execute(
+            select(User.id, User.nickname, User.avatar_url, RoomMember.joined_at)
+            .join(RoomMember, RoomMember.user_id == User.id)
+            .where(RoomMember.room_id == room_id)
+            .order_by(RoomMember.joined_at.asc())
+        )
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "nickname": r.nickname or "Spirit Visitor",
+            "avatarUrl": r.avatar_url,
+            "joinedAt": r.joined_at.isoformat(),
+        }
+        for r in rows
+    ]

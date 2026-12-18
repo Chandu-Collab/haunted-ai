@@ -1,11 +1,4 @@
-// Dedicated hook for just seanceMode state (for chat integration)
-import { useContext } from 'react';
-
-export function useSeanceMode(sessionId?: string) {
-  const { state } = useGhostInteractions(sessionId);
-  return state.seanceMode;
-}
-import { useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api, getToken } from '../lib/api';
 
 type Achievement = {
@@ -25,7 +18,7 @@ type GameState = {
   history: string[];
 };
 
-type InteractionsState = {
+export type InteractionsState = {
   emojiReactions: Record<string, Record<string, number>>; // messageId -> emoji -> count
   messageEffects: Record<string, string>; // messageId -> effect name
   achievements: Achievement[];
@@ -47,198 +40,207 @@ const defaultState: InteractionsState = {
   game: { currentGame: 'none', history: [] },
 };
 
-export default function useGhostInteractions(sessionId?: string) {
+export interface GhostInteractionsValue {
+  state: InteractionsState;
+  setActiveSessionId: (sessionId?: string) => void;
+  reactToMessage: (messageId: string, emoji: string) => void;
+  removeReaction: (messageId: string, emoji: string) => void;
+  setMessageEffect: (messageId: string, effect: string) => void;
+  toggleSeance: (value?: boolean) => void;
+  unlockAchievement: (id: string, title: string, description?: string) => void;
+  changeEnergy: (delta: number) => void;
+  startRiddle: (question: string, answer: string) => void;
+  solveRiddle: () => void;
+  endGame: () => void;
+  castSpell: (spellName: string) => void;
+  exploreRoom: (roomId: string) => void;
+  getFortune: () => Promise<string>;
+}
+
+const GhostInteractionsContext = createContext<GhostInteractionsValue | null>(null);
+
+function useGhostInteractionsStore(initialSessionId?: string): GhostInteractionsValue {
+  const [activeSessionId, setActiveSessionIdState] = useState<string | undefined>(initialSessionId);
   const [state, setState] = useState<InteractionsState>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as InteractionsState;
-    } catch (e) {
-      // ignore
+      if (raw) return { ...defaultState, ...(JSON.parse(raw) as Partial<InteractionsState>) };
+    } catch {
+      /* storage unavailable */
     }
     return defaultState;
   });
 
+  const setActiveSessionId = useCallback((sid?: string) => {
+    if (sid) setActiveSessionIdState(prev => (prev === sid ? prev : sid));
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      // ignore
+    } catch {
+      /* storage unavailable */
     }
   }, [state]);
 
-  // Server sync (optional) - if a sessionId is provided, fetch and sync minimal fields.
-  const syncRef = useRef<{ timer?: number | null }>({ timer: null });
-
+  // Fetch server state once per active session
   useEffect(() => {
     let mounted = true;
-    if (!sessionId) return;
+    if (!activeSessionId) return;
 
     (async () => {
       try {
-        const serverState = await api.get(`/api/interactions/${encodeURIComponent(sessionId)}`);
+        const serverState = await api.get(
+          `/api/interactions/${encodeURIComponent(activeSessionId)}`
+        );
         if (!mounted) return;
-        // merge server state into local state (prefer server achievements/energy/rooms)
-        setState(s => ({ ...s, achievements: serverState.achievements || s.achievements, energy: typeof serverState.energy === 'number' ? serverState.energy : s.energy, roomsVisited: serverState.roomsVisited || s.roomsVisited }));
-      } catch (e) {
-        // ignore network errors for now
+        setState(s => ({
+          ...s,
+          achievements: serverState.achievements || s.achievements,
+          energy: typeof serverState.energy === 'number' ? serverState.energy : s.energy,
+          roomsVisited: serverState.roomsVisited || s.roomsVisited,
+        }));
+      } catch {
+        /* ignore network errors */
       }
     })();
 
-    return () => { mounted = false; };
-  }, [sessionId]);
+    return () => {
+      mounted = false;
+    };
+  }, [activeSessionId]);
 
-  // When local state changes, debounce and push minimal diffs to the server
+  // Debounce pushing diffs to the server when signed in
   useEffect(() => {
-    if (!sessionId) return;
-
-    // Saving progress needs an account; guests keep it in this browser only.
-    if (!getToken()) return;
-
-    // Wait for changes to settle so rapid clicks send one request, not many
+    if (!activeSessionId || !getToken()) return;
     const timer = window.setTimeout(() => {
-      api.patch(`/api/interactions/${encodeURIComponent(sessionId)}`, {
-        energy: state.energy,
-        addAchievements: state.achievements || [],
-        addRooms: state.roomsVisited || []
-      }).catch(() => {
-        // progress sync is best-effort; local state is the source of truth
-      });
+      api
+        .patch(`/api/interactions/${encodeURIComponent(activeSessionId)}`, {
+          energy: state.energy,
+          addAchievements: state.achievements || [],
+          addRooms: state.roomsVisited || [],
+        })
+        .catch(() => {
+          /* best-effort sync */
+        });
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [state.energy, state.achievements, state.roomsVisited, sessionId]);
+  }, [state.energy, state.achievements, state.roomsVisited, activeSessionId]);
 
-  const reactToMessage = (messageId: string, emoji: string) => {
+  const reactToMessage = useCallback((messageId: string, emoji: string) => {
     setState(s => {
       const messageReactions = s.emojiReactions[messageId] || {};
-      const currentCount = messageReactions[emoji] || 0;
-      const updatedReactions = {
-        ...messageReactions,
-        [emoji]: currentCount + 1
-      };
-      return { 
-        ...s, 
-        emojiReactions: { 
-          ...s.emojiReactions, 
-          [messageId]: updatedReactions 
-        } 
+      return {
+        ...s,
+        emojiReactions: {
+          ...s.emojiReactions,
+          [messageId]: {
+            ...messageReactions,
+            [emoji]: (messageReactions[emoji] || 0) + 1,
+          },
+        },
       };
     });
-  };
+  }, []);
 
-  const removeReaction = (messageId: string, emoji: string) => {
+  const removeReaction = useCallback((messageId: string, emoji: string) => {
     setState(s => {
       const messageReactions = s.emojiReactions[messageId] || {};
       const currentCount = messageReactions[emoji] || 0;
       if (currentCount <= 1) {
-        // Remove the emoji entirely if count goes to 0
         const { [emoji]: _, ...remainingReactions } = messageReactions;
-        return { 
-          ...s, 
-          emojiReactions: { 
-            ...s.emojiReactions, 
-            [messageId]: remainingReactions 
-          } 
-        };
-      } else {
-        // Decrease count
-        const updatedReactions = {
-          ...messageReactions,
-          [emoji]: currentCount - 1
-        };
-        return { 
-          ...s, 
-          emojiReactions: { 
-            ...s.emojiReactions, 
-            [messageId]: updatedReactions 
-          } 
+        return {
+          ...s,
+          emojiReactions: {
+            ...s.emojiReactions,
+            [messageId]: remainingReactions,
+          },
         };
       }
+      return {
+        ...s,
+        emojiReactions: {
+          ...s.emojiReactions,
+          [messageId]: {
+            ...messageReactions,
+            [emoji]: currentCount - 1,
+          },
+        },
+      };
     });
-  };
+  }, []);
 
-  const setMessageEffect = (messageId: string, effect: string) => {
+  const setMessageEffect = useCallback((messageId: string, effect: string) => {
     setState(s => ({ ...s, messageEffects: { ...s.messageEffects, [messageId]: effect } }));
-  };
+  }, []);
 
-  const toggleSeance = (value?: boolean) => {
+  const toggleSeance = useCallback((value?: boolean) => {
     setState(s => ({ ...s, seanceMode: typeof value === 'boolean' ? value : !s.seanceMode }));
-  };
+  }, []);
 
-  const unlockAchievement = (id: string, title: string, description?: string) => {
+  const unlockAchievement = useCallback((id: string, title: string, description?: string) => {
     setState(s => {
-      const exists = s.achievements.find(a => a.id === id);
-      if (exists) return s;
+      if (s.achievements.find(a => a.id === id)) return s;
       const a: Achievement = { id, title, description, unlockedAt: Date.now() };
       return { ...s, achievements: [...s.achievements, a] };
     });
-  };
+  }, []);
 
-  const changeEnergy = (delta: number) => {
+  const changeEnergy = useCallback((delta: number) => {
     setState(s => ({ ...s, energy: Math.max(0, Math.min(100, s.energy + delta)) }));
-  };
+  }, []);
 
-  const startRiddle = (question: string, answer: string) => {
-    setState(s => ({ ...s, game: { ...s.game, currentGame: 'riddle', riddle: { question, answer, solved: false } } }));
-  };
-
-  const solveRiddle = () => {
-    setState(s => ({ ...s, game: { ...s.game, riddle: s.game.riddle ? { ...s.game.riddle, solved: true } : undefined } }));
-  };
-
-  const endGame = () => {
-    setState(s => ({ ...s, game: { currentGame: 'none', history: [] } }));
-  };
-
-  const castSpell = (spellName: string) => {
-    // simple spell side-effects: change energy, unlock small achievements
-    if (spellName.toLowerCase().includes('lift')) changeEnergy(5);
-    if (spellName.toLowerCase().includes('drain')) changeEnergy(-10);
-    if (spellName.toLowerCase().includes('glow')) unlockAchievement('spell_glow', 'Glow Spell', 'You cast a glowing spell');
-    setState(s => ({ ...s, /* optionally track spell history later */ }));
-  };
-
-  const exploreRoom = (roomId: string) => {
-    setState(s => ({ 
-      ...s, 
-      roomsVisited: s.roomsVisited.includes(roomId) 
-        ? s.roomsVisited.filter(id => id !== roomId) 
-        : [...s.roomsVisited, roomId] 
+  const startRiddle = useCallback((question: string, answer: string) => {
+    setState(s => ({
+      ...s,
+      game: { ...s.game, currentGame: 'riddle', riddle: { question, answer, solved: false } },
     }));
-  };
+  }, []);
 
-  // Fetch a fortune from the backend AI API
-  const getFortune = async (): Promise<string> => {
+  const solveRiddle = useCallback(() => {
+    setState(s => ({
+      ...s,
+      game: { ...s.game, riddle: s.game.riddle ? { ...s.game.riddle, solved: true } : undefined },
+    }));
+  }, []);
+
+  const endGame = useCallback(() => {
+    setState(s => ({ ...s, game: { currentGame: 'none', history: [] } }));
+  }, []);
+
+  const castSpell = useCallback(
+    (spellName: string) => {
+      const lower = spellName.toLowerCase();
+      if (lower.includes('lift')) changeEnergy(5);
+      if (lower.includes('drain')) changeEnergy(-10);
+      if (lower.includes('glow'))
+        unlockAchievement('spell_glow', 'Glow Spell', 'You cast a glowing spell');
+    },
+    [changeEnergy, unlockAchievement]
+  );
+
+  const exploreRoom = useCallback((roomId: string) => {
+    setState(s => ({
+      ...s,
+      roomsVisited: s.roomsVisited.includes(roomId)
+        ? s.roomsVisited.filter(id => id !== roomId)
+        : [...s.roomsVisited, roomId],
+    }));
+  }, []);
+
+  // H2 & D4: Keep one concise offline message; backend provides AI fallbacks.
+  const getFortune = useCallback(async (): Promise<string> => {
     try {
       const data = await api.get('/api/games/fortune');
-      
-      const fortuneFallbacks = [
-        'The crystal ball grows cloudy...',
-        'The tarot cards scatter in an otherworldly wind...',
-        'Ancient prophecies fade from view...',
-        'The mystical visions slip away...',
-        'Cosmic energies shift beyond perception...',
-        'The ethereal realm conceals its wisdom...',
-        'Future threads tangle in astral mists...'
-      ];
-      
-      return data.fortune || fortuneFallbacks[Math.floor(Math.random() * fortuneFallbacks.length)];
-    } catch (e) {
-      const errorFallbacks = [
-        'The spirits whisper in languages long forgotten...',
-        'Mystical forces resist divination today...',
-        'The veil between worlds grows too thick...',
-        'Ancient protections shield the future...',
-        'Supernatural interference clouds the vision...',
-        'The cosmic tapestry weaves in silence...',
-        'Ethereal energies retreat from mortal sight...'
-      ];
-      
-      return errorFallbacks[Math.floor(Math.random() * errorFallbacks.length)];
+      return data.fortune || 'The spirits are quiet right now. Please try again.';
+    } catch {
+      return "Can't reach the spirit realm right now. Please try again.";
     }
-  };
+  }, []);
 
   return {
     state,
+    setActiveSessionId,
     reactToMessage,
     removeReaction,
     setMessageEffect,
@@ -251,5 +253,36 @@ export default function useGhostInteractions(sessionId?: string) {
     castSpell,
     exploreRoom,
     getFortune,
-  } as const;
+  };
+}
+
+/**
+ * B7 & D6: Single shared provider for game, energy, achievement, reaction and seance state.
+ */
+export function GhostInteractionsProvider({
+  children,
+  sessionId,
+}: {
+  children: React.ReactNode;
+  sessionId?: string;
+}) {
+  const value = useGhostInteractionsStore(sessionId);
+  return React.createElement(GhostInteractionsContext.Provider, { value }, children);
+}
+
+export default function useGhostInteractions(sessionId?: string): GhostInteractionsValue {
+  const ctx = useContext(GhostInteractionsContext);
+  if (!ctx) {
+    throw new Error('useGhostInteractions must be used within a GhostInteractionsProvider');
+  }
+  const { setActiveSessionId } = ctx;
+  useEffect(() => {
+    if (sessionId) setActiveSessionId(sessionId);
+  }, [sessionId, setActiveSessionId]);
+  return ctx;
+}
+
+export function useSeanceMode(sessionId?: string) {
+  const { state } = useGhostInteractions(sessionId);
+  return state.seanceMode;
 }

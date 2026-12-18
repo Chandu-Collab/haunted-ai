@@ -84,3 +84,13 @@ async def update_rituals(body: RitualsBody, user: CurrentUser, db: DB) -> dict:
         user.goodbye = body.goodbye
     await db.commit()
     return {"success": True, "greeting": user.greeting, "goodbye": user.goodbye}
+
+
+@router.post("/logout")
+async def logout(user: CurrentUser) -> dict:
+    """G5: Explicit sign-out endpoint.
+
+    Note: Current JWTs are stateless; add a Redis/DB denylist + refresh token rotation
+    and email provider (SMTP/Resend) for full revocation, password reset, and verification.
+    """
+    return {"success": True, "userId": user.id}

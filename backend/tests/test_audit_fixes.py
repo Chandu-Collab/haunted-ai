@@ -42,10 +42,13 @@ async def test_custom_ghost_personality_is_used_in_chat(client, fake_ai):
 
 async def test_server_records_sentiment_memory_and_relationship(client, app):
     user = await signup(client, "memory@example.com")
+    # High-importance emotional personal message should be saved as a long-term memory (B20).
     res = await client.post(
         "/api/chat/send",
         json={
-            "content": "I am very happy today because my new painting is finished!",
+            "content": (
+                "I am so excited and I love my new painting because I worked on it all night!"
+            ),
             "sessionId": "mem-session-1",
             "personalityId": "casper",
         },
@@ -53,13 +56,25 @@ async def test_server_records_sentiment_memory_and_relationship(client, app):
     )
     assert res.status_code == 200
 
+    # Ordinary short message should NOT create a long-term memory (B20).
+    res2 = await client.post(
+        "/api/chat/send",
+        json={
+            "content": "What time is it right now?",
+            "sessionId": "mem-session-1",
+            "personalityId": "casper",
+        },
+        headers=user["headers"],
+    )
+    assert res2.status_code == 200
+
     async with app.state.sessionmaker() as db:
         sentiments = (
             await db.scalars(
                 select(SentimentRecord).where(SentimentRecord.user_id == user["id"])
             )
         ).all()
-        assert len(sentiments) == 1
+        assert len(sentiments) == 2
 
         memories = (
             await db.scalars(select(Memory).where(Memory.user_id == user["id"]))
@@ -67,7 +82,7 @@ async def test_server_records_sentiment_memory_and_relationship(client, app):
         assert len(memories) == 1
 
         rel = await db.scalar(select(Relationship).where(Relationship.user_id == user["id"]))
-        assert rel is not None and rel.conversation_count == 1
+        assert rel is not None and rel.conversation_count == 2
 
 
 async def test_session_history_and_export_enforce_owner_and_json_format(client):
@@ -81,11 +96,24 @@ async def test_session_history_and_export_enforce_owner_and_json_format(client):
     )
     assert send.status_code == 200
 
-    # Other user and guests cannot read or export owner's session (B12)
+    # Other user and guests cannot read, export, or send into owner's session (B12, B18)
     assert (
         await client.get("/api/chat/history/priv-sess-1", headers=other["headers"])
     ).status_code == 403
     assert (await client.get("/api/chat/history/priv-sess-1")).status_code == 403
+    assert (
+        await client.post(
+            "/api/chat/send",
+            json={"content": "intrude", "sessionId": "priv-sess-1"},
+            headers=other["headers"],
+        )
+    ).status_code == 403
+    assert (
+        await client.post(
+            "/api/chat/send",
+            json={"content": "intrude", "sessionId": "priv-sess-1"},
+        )
+    ).status_code == 403
 
     # Owner can export as JSON (B15)
     export_json = await client.get(

@@ -240,17 +240,20 @@ class ChatService:
         )
 
         # D2 & G1: Signed-in users get long-term memories and relationship status in the prompt;
-        # guests use session memory only.
+        # guests use session memory only. Skip memories already present in recent history (B20).
         memory_sections = [session_memory.memory_prompt(memory_record.profile, personality["id"])]
         if user_id:
-            lt_memories = (
+            recent_texts = {m.content.strip() for m in history if not m.is_ghost}
+            recent_texts.add(content_text.strip())
+            candidates = (
                 await db.scalars(
                     select(Memory)
                     .where(Memory.user_id == user_id)
                     .order_by(Memory.importance.desc(), Memory.created_at.desc())
-                    .limit(5)
+                    .limit(15)
                 )
             ).all()
+            lt_memories = [m for m in candidates if m.content.strip() not in recent_texts][:5]
             relationship = await db.scalar(
                 select(Relationship).where(
                     Relationship.user_id == user_id,
@@ -363,18 +366,28 @@ class ChatService:
                     },
                 )
             )
-            if len(prepared.user_text) >= 15:
-                db.add(
-                    Memory(
-                        user_id=user_id,
-                        content=prepared.user_text,
-                        memory_type="conversation",
-                        context=prepared.personality["id"],
-                        importance=ai_memory.importance(prepared.user_text, "conversation"),
-                        emotional_weight=ai_memory.emotional_weight(prepared.user_text),
-                        tags=ai_memory.tags_for(prepared.user_text),
+            # B20: Only store long-term memories above an importance threshold and avoid dupes.
+            mem_importance = ai_memory.importance(prepared.user_text, "conversation")
+            if mem_importance >= 6.5:
+                existing_mem = await db.scalar(
+                    select(Memory.id).where(
+                        Memory.user_id == user_id,
+                        Memory.content == prepared.user_text,
                     )
                 )
+                if existing_mem is None:
+                    db.add(
+                        Memory(
+                            user_id=user_id,
+                            content=prepared.user_text,
+                            memory_type="conversation",
+                            context=prepared.personality["id"],
+                            importance=mem_importance,
+                            emotional_weight=ai_memory.emotional_weight(prepared.user_text),
+                            tags=ai_memory.tags_for(prepared.user_text),
+                        )
+                    )
+            # D9: Reuse shared relationship scoring helper from ai_memory.
             rel = await db.scalar(
                 select(Relationship).where(
                     Relationship.user_id == user_id,
@@ -395,36 +408,17 @@ class ChatService:
                     status="stranger",
                 )
                 db.add(rel)
-            prev_status = rel.status
-            rel.conversation_count += 1
-            rel.total_interaction_time += 30
-            rel.last_interaction = utcnow()
-            strength = abs(overall)
-            trust_delta = 0.5 if overall > 0 else -0.2
-            intimacy_delta = 0.3 if len(prepared.user_text) > 50 else 0.1
-            fear_delta = 0.3 if overall < -0.5 else -0.1
-            rel.trust_level += trust_delta * strength
-            rel.intimacy_level += intimacy_delta * strength
-            rel.fear_level += fear_delta
-            if overall > 0.3:
-                rel.affection_level += 0.5
-                rel.trust_level += 0.2
-                rel.intimacy_level += 0.3
-                rel.fear_level -= 0.1
-            elif overall < -0.3:
-                rel.trust_level -= 0.3
-                rel.fear_level += 0.5
-                rel.affection_level -= 0.2
-            rel.trust_level = max(-100.0, min(100.0, rel.trust_level))
-            rel.intimacy_level = max(0.0, min(100.0, rel.intimacy_level))
-            rel.fear_level = max(0.0, min(100.0, rel.fear_level))
-            rel.affection_level = max(0.0, min(100.0, rel.affection_level))
-            rel.status = ai_memory.relationship_status(rel)
-            if rel.status != prev_status:
-                rel.milestones = [
-                    *(rel.milestones or []),
-                    {"status": rel.status, "at": rel.last_interaction.isoformat()},
-                ]
+            ai_memory.apply_relationship_interaction(
+                rel,
+                {
+                    "sentiment": overall,
+                    "duration": 30,
+                    "trustChange": 0.5 if overall > 0 else -0.2,
+                    "intimacyChange": 0.3 if len(prepared.user_text) > 50 else 0.1,
+                    "fearChange": 0.3 if overall < -0.5 else -0.1,
+                },
+                now=utcnow(),
+            )
 
         await db.commit()
         return ghost_message

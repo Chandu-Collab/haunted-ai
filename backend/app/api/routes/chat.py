@@ -92,6 +92,8 @@ async def history(
 
 
 async def _prepare(body: SendMessageBody, chat, db, settings, user):
+    # B18: Prevent sending into another user's session.
+    await _ensure_scope_access(db, body.session_id, None, user)
     image = None
     if body.image_base64:
         try:

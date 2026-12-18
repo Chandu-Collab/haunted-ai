@@ -26,6 +26,7 @@ const StoryInterface: React.FC<StoryInterfaceProps> = ({
   const {
     activeStory,
     availableStories,
+    storyOptions,
     isLoading,
     fetchAvailableStories,
     startStory,
@@ -34,6 +35,13 @@ const StoryInterface: React.FC<StoryInterfaceProps> = ({
     continueStory,
     startCustomStory
   } = useStorytelling();
+
+  const availableGenres = (storyOptions?.genres as StoryGenre[] | undefined) || [
+    'horror', 'mystery', 'romance', 'gothic',
+  ];
+  const availableMoods = (storyOptions?.moods as StoryMood[] | undefined) || [
+    'mysterious', 'frightening', 'romantic', 'dark', 'hopeful', 'intense',
+  ];
 
   const [showStoryMenu, setShowStoryMenu] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
@@ -318,7 +326,7 @@ const StoryInterface: React.FC<StoryInterfaceProps> = ({
             <div className="mb-3">
               <label className="block text-purple-300 text-xs sm:text-sm mb-2">Genre</label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 sm:gap-2">
-                {(['horror', 'mystery', 'romance', 'gothic'] as StoryGenre[]).map((genre) => (
+                {availableGenres.map((genre) => (
                   <button
                     key={genre}
                     onClick={() => setSelectedPreferences(prev => ({ ...prev, genre }))}
@@ -338,7 +346,7 @@ const StoryInterface: React.FC<StoryInterfaceProps> = ({
             <div className="mb-3">
               <label className="block text-purple-300 text-xs sm:text-sm mb-2">Mood</label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 sm:gap-2">
-                {(['mysterious', 'frightening', 'romantic', 'dark', 'hopeful', 'intense'] as StoryMood[]).map((mood) => (
+                {availableMoods.map((mood) => (
                   <button
                     key={mood}
                     onClick={() => setSelectedPreferences(prev => ({ ...prev, mood }))}

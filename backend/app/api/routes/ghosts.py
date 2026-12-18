@@ -142,7 +142,8 @@ async def update_stats(
         stats["userRating"] = round(sum(ratings.values()) / len(ratings), 2)
     ghost.stats = stats
     await db.commit()
-    return {"success": True, "stats": stats}
+    public_stats = {k: v for k, v in stats.items() if k != "ratingsByUser"}
+    return {"success": True, "stats": public_stats}
 
 
 @router.post(

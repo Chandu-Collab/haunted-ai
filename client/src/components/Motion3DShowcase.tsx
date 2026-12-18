@@ -24,19 +24,19 @@ const Motion3DShowcase: React.FC<Motion3DShowcaseProps> = ({ isOpen, onClose }) 
 
   const demoImages = [
     {
-      src: "https://images.unsplash.com/photo-1520637736862-4d197d17c879?w=300&h=200&fit=crop",
+      src: "/motion-samples/mansion.svg",
       title: "Spooky Forest"
     },
     {
-      src: "https://images.unsplash.com/photo-1509248961158-d3f4b4c0c60c?w=300&h=200&fit=crop", 
+      src: "/motion-samples/graveyard.svg", 
       title: "Haunted Castle"
     },
     {
-      src: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?w=300&h=200&fit=crop",
+      src: "/motion-samples/forest.svg",
       title: "Mystical Portal"
     },
     {
-      src: "https://images.unsplash.com/photo-1519677100203-a0e668c92439?w=300&h=200&fit=crop",
+      src: "/motion-samples/library.svg",
       title: "Ghost Realm"
     }
   ];

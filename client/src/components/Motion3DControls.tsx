@@ -247,7 +247,7 @@ const Motion3DControls: React.FC<Motion3DControlsProps> = ({ onSettingsChange, a
                   <div className="p-4 bg-haunted-800/30 rounded border border-haunted-700/30">
                     <div className="text-haunted-200 text-xs mb-2 text-center">Live Preview</div>
                     <Motion3DImage
-                      src="https://images.unsplash.com/photo-1520637836862-4d197d17c879?w=200&h=150&fit=crop"
+                      src="/motion-samples/mansion.svg"
                       alt="Preview"
                       width="200px"
                       height="150px"

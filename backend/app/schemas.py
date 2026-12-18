@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 SessionId = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
@@ -224,6 +224,14 @@ class GhostProfileOut(CamelModel):
     is_featured: bool
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("stats", mode="after")
+    @classmethod
+    def strip_private_stats(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        """B22: Never expose per-user rating maps (user IDs) in public ghost listings."""
+        if not value or "ratingsByUser" not in value:
+            return value
+        return {k: v for k, v in value.items() if k != "ratingsByUser"}
 
 
 class AppearanceBody(CamelModel):

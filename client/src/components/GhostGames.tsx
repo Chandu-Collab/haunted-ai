@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import useAudio from '../hooks/useAudio';
 import useGhostInteractions from '../hooks/useGhostInteractions';
 import Portal from './Portal';
-import { api } from '../lib/api';
+import { api, getToken } from '../lib/api';
 
 
 
@@ -65,7 +65,31 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   
-  // Save progress to localStorage
+  // G4: Hydrate game progress from the account when signed in.
+  useEffect(() => {
+    if (!sessionId || !getToken()) return;
+    let mounted = true;
+    api
+      .get(`/api/interactions/${encodeURIComponent(sessionId)}`)
+      .then(data => {
+        if (!mounted) return;
+        const g = data?.meta?.games;
+        if (!g) return;
+        if (typeof g.coins === 'number') setCoins(g.coins);
+        if (typeof g.bestStreak === 'number') setBestStreak(g.bestStreak);
+        if (typeof g.totalPoints === 'number') setTotalPoints(g.totalPoints);
+        if (Array.isArray(g.unlockedAchievements)) setUnlockedAchievements(g.unlockedAchievements);
+        if (Array.isArray(g.gamesPlayed)) setGamesPlayed(g.gamesPlayed);
+      })
+      .catch(() => {
+        /* fallback to localStorage */
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [sessionId]);
+
+  // Save progress to localStorage and sync to account when signed in (G4)
   const saveProgress = useCallback(() => {
     localStorage.setItem('ghostGameCoins', coins.toString());
     localStorage.setItem('ghostGameBestStreak', bestStreak.toString());
@@ -76,7 +100,26 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
   
   useEffect(() => {
     saveProgress();
-  }, [saveProgress]);
+    if (!sessionId || !getToken()) return;
+    const timer = window.setTimeout(() => {
+      api
+        .patch(`/api/interactions/${encodeURIComponent(sessionId)}`, {
+          meta: {
+            games: {
+              coins,
+              bestStreak,
+              totalPoints,
+              unlockedAchievements,
+              gamesPlayed,
+            },
+          },
+        })
+        .catch(() => {
+          /* best-effort sync */
+        });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [saveProgress, sessionId, coins, bestStreak, totalPoints, unlockedAchievements, gamesPlayed]);
   
   // Timer effect
   useEffect(() => {

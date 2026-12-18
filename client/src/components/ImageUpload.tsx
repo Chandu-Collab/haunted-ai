@@ -3,6 +3,8 @@ import { useImageAnalysis, ImageAnalysis } from '../hooks/useImageAnalysis';
 
 interface ImageUploadProps {
   onImageAnalyzed?: (analysis: ImageAnalysis, imageBase64?: string) => void;
+  /** B21: When provided, skips the separate /analyze-image call so the image hits Gemini once. */
+  onImageSelected?: (imageBase64: string) => void;
   personalityId?: string;
   className?: string;
   // Global analysis preferences as defaults
@@ -22,7 +24,8 @@ interface AnalysisPreferences {
 }
 
 const ImageUpload: React.FC<ImageUploadProps> = ({ 
-  onImageAnalyzed, 
+  onImageAnalyzed,
+  onImageSelected,
   personalityId, 
   className = '',
   defaultAnalysisGenre = 'supernatural',
@@ -70,6 +73,12 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
       reader.onerror = () => resolve(undefined);
       reader.readAsDataURL(file);
     });
+
+    // B21: If the parent sends the image directly with chat, skip the second Gemini call.
+    if (onImageSelected && imageBase64) {
+      onImageSelected(imageBase64);
+      return;
+    }
 
     // Analyze the image with enhanced preferences
     const analysis = await analyzeImage(file, personalityId, analysisPreferences);

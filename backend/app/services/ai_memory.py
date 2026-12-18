@@ -114,6 +114,42 @@ def relationship_status(r: Relationship) -> str:
     return "stranger"
 
 
+def apply_relationship_interaction(
+    r: Relationship, data: dict[str, Any], *, now: datetime | None = None
+) -> None:
+    """Apply one interaction's scoring to a Relationship row (D9: single source of truth)."""
+    previous_status = r.status
+    r.conversation_count += 1
+    r.total_interaction_time += int(data.get("duration") or 0)
+    r.last_interaction = now or datetime.now(UTC)
+
+    mood = float(data.get("sentiment") or 0.0)
+    strength = abs(mood)
+    r.trust_level += float(data.get("trustChange") or 0) * strength
+    r.intimacy_level += float(data.get("intimacyChange") or 0) * strength
+    r.fear_level += float(data.get("fearChange") or 0)
+    if mood > 0.3:
+        r.affection_level += 0.5
+        r.trust_level += 0.2
+        r.intimacy_level += 0.3
+        r.fear_level -= 0.1
+    elif mood < -0.3:
+        r.trust_level -= 0.3
+        r.fear_level += 0.5
+        r.affection_level -= 0.2
+
+    r.trust_level = max(-100.0, min(100.0, r.trust_level))
+    r.intimacy_level = max(0.0, min(100.0, r.intimacy_level))
+    r.fear_level = max(0.0, min(100.0, r.fear_level))
+    r.affection_level = max(0.0, min(100.0, r.affection_level))
+    r.status = relationship_status(r)
+    if r.status != previous_status:
+        r.milestones = [
+            *(r.milestones or []),
+            {"status": r.status, "at": r.last_interaction.isoformat()},
+        ]
+
+
 def memory_age(created_at: datetime) -> str:
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=UTC)
@@ -302,36 +338,7 @@ class AIMemoryService:
                 status="stranger",
             )
             db.add(r)
-        previous_status = r.status
-        r.conversation_count += 1
-        r.total_interaction_time += int(data.get("duration") or 0)
-        r.last_interaction = datetime.now(UTC)
-
-        mood = float(data.get("sentiment") or 0.0)
-        strength = abs(mood)
-        r.trust_level += float(data.get("trustChange") or 0) * strength
-        r.intimacy_level += float(data.get("intimacyChange") or 0) * strength
-        r.fear_level += float(data.get("fearChange") or 0)
-        if mood > 0.3:
-            r.affection_level += 0.5
-            r.trust_level += 0.2
-            r.intimacy_level += 0.3
-            r.fear_level -= 0.1
-        elif mood < -0.3:
-            r.trust_level -= 0.3
-            r.fear_level += 0.5
-            r.affection_level -= 0.2
-
-        r.trust_level = max(-100.0, min(100.0, r.trust_level))
-        r.intimacy_level = max(0.0, min(100.0, r.intimacy_level))
-        r.fear_level = max(0.0, min(100.0, r.fear_level))
-        r.affection_level = max(0.0, min(100.0, r.affection_level))
-        r.status = relationship_status(r)
-        if r.status != previous_status:
-            r.milestones = [
-                *(r.milestones or []),
-                {"status": r.status, "at": r.last_interaction.isoformat()},
-            ]
+        apply_relationship_interaction(r, data)
         await db.commit()
         return r
 

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#06040f"/>
+    </linearGradient>
+    <radialGradient id="fog" cx="50%" cy="85%" r="55%">
+      <stop offset="0%" stop-color="#6d28d9" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#06040f" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#bg)"/>
+  <circle cx="140" cy="80" r="28" fill="#cbd5e1" opacity="0.85"/>
+  <rect width="600" height="400" fill="url(#fog)"/>
+  <path d="M0 300 Q150 280 300 305 T600 295 V400 H0Z" fill="#0c081a"/>
+  <rect x="130" y="245" width="34" height="58" rx="17" fill="#1e1b3a"/>
+  <rect x="260" y="232" width="44" height="72" rx="22" fill="#1b1636"/>
+  <rect x="420" y="250" width="30" height="52" rx="15" fill="#1e1b3a"/>
+  <text x="300" y="370" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="16" opacity="0.7">Misty Graveyard</text>
+</svg>

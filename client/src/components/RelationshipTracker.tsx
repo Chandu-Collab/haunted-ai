@@ -163,12 +163,22 @@ const RelationshipTracker: React.FC<Props> = ({ ghostPersonalityId, isVisible, o
                 <div className="mt-6">
                   <h5 className="text-sm font-semibold text-gray-300 mb-2">🏆 Milestones</h5>
                   <div className="space-y-1">
-                    {relationship.milestones.map((milestone, index) => (
-                      <div key={index} className="text-xs text-gray-400 flex items-center">
-                        <span className="mr-2">•</span>
-                        {milestone}
-                      </div>
-                    ))}
+                    {relationship.milestones.map((milestone, index) => {
+                      const label =
+                        typeof milestone === 'string'
+                          ? milestone
+                          : `${milestone.status.replace('_', ' ')}${
+                              milestone.at
+                                ? ` (${new Date(milestone.at).toLocaleDateString()})`
+                                : ''
+                            }`;
+                      return (
+                        <div key={index} className="text-xs text-gray-400 flex items-center capitalize">
+                          <span className="mr-2">•</span>
+                          {label}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

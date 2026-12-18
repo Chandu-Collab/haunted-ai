@@ -50,14 +50,9 @@ export const useAIAnalysis = () => {
     }
   }, []);
 
-  const updateAnalysis = useCallback((analysis: AIAnalysis) => {
-    setCurrentAnalysis(analysis);
-  }, []);
-
   return {
     currentAnalysis,
     analyzeMessage,
-    updateAnalysis,
     isAnalyzing
   };
 };
