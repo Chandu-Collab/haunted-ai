@@ -6,6 +6,7 @@ import ParticleSystem from './ParticleSystem';
 import MultiplayerGameLobby from './MultiplayerGameLobby';
 import useGhostInteractions from '../hooks/useGhostInteractions';
 import Portal from './Portal';
+import { api } from '../lib/api';
 
 interface Props {
   isOpen: boolean;
@@ -85,24 +86,9 @@ const RoomExplorer = forwardRef<HTMLDivElement, Props>((props, ref) => {
       const baseDescription = room?.description || 'A mysterious room shrouded in darkness.';
       
       // Try to fetch AI-enhanced description
-      const API_URL = import.meta.env.VITE_API_BASE_URL;
       try {
-        const res = await fetch(`${API_URL}/api/games/room-description`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            room: roomName,
-            visitCount: visitCounts[roomId] || 0,
-            difficulty: room?.difficulty || 'medium'
-          })
-        });
-        
-        if (res.ok) {
-          const data = await res.json();
-          setRoomDescription(data.description || baseDescription);
-        } else {
-          throw new Error('Server unavailable');
-        }
+        const data = await api.post('/api/games/room-description', { room: roomName });
+        setRoomDescription(data.description || baseDescription);
       } catch (apiError) {
         // Fallback to local descriptions with some randomization
         const visitCount = visitCounts[roomId] || 0;

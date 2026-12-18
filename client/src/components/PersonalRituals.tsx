@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import useAuth from '../hooks/useAuth';
+import { api, ApiError } from '../lib/api';
 
 const PersonalRituals: React.FC = () => {
-  const { user, getToken } = useAuth();
+  const { user } = useAuth();
   const [greeting, setGreeting] = useState('');
   const [goodbye, setGoodbye] = useState('');
   const [loading, setLoading] = useState(true);
@@ -10,12 +11,13 @@ const PersonalRituals: React.FC = () => {
 
   useEffect(() => {
     const fetchRituals = async () => {
-      if (!user) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/rituals?userId=${user.id}`);
-        if (!res.ok) throw new Error('Failed to fetch rituals');
-        const data = await res.json();
+        const data = await api.get('/api/auth/rituals', { userId: user.id });
         setGreeting(data.greeting || '');
         setGoodbye(data.goodbye || '');
       } catch {
@@ -34,18 +36,10 @@ const PersonalRituals: React.FC = () => {
     if (!user) return;
     setSaving(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/rituals`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {})
-        },
-        body: JSON.stringify({ userId: user.id, greeting, goodbye })
-      });
-      if (!res.ok) throw new Error('Failed to save rituals');
+      await api.post('/api/auth/rituals', { userId: user.id, greeting, goodbye });
       alert('Personal rituals updated!');
-    } catch {
-      alert('Failed to update rituals.');
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : 'Failed to update rituals.');
     } finally {
       setSaving(false);
     }

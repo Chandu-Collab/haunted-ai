@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import useAuth from '../hooks/useAuth';
+import { api } from '../lib/api';
 
 export interface PersonalRitualsData {
   greeting: string;
@@ -7,19 +8,20 @@ export interface PersonalRitualsData {
 }
 
 export default function usePersonalRituals() {
-  const { user, getToken } = useAuth();
+  const { user } = useAuth();
   const [rituals, setRituals] = useState<PersonalRitualsData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchRituals = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setRituals(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/rituals?userId=${user.id}`);
-      if (!res.ok) throw new Error('Failed to fetch rituals');
-      const data = await res.json();
+      const data = await api.get('/api/auth/rituals', { userId: user.id });
       setRituals({ greeting: data.greeting || '', goodbye: data.goodbye || '' });
     } catch (e: any) {
       setError(e.message);

@@ -146,3 +146,24 @@ async def test_session_progress(client):
 
     stolen = await client.get("/api/interactions/sess-9", headers=other["headers"])
     assert stolen.status_code == 403
+
+
+async def test_members_can_reopen_private_rooms(client):
+    owner = await signup(client, "owner@example.com")
+    stranger = await signup(client, "stranger@example.com")
+    res = await client.post(
+        "/api/rooms",
+        json={"name": "Crypt", "type": "group_chat", "privacy": "invite_only"},
+        headers=owner["headers"],
+    )
+    room = res.json()
+    join = {"roomId": room["id"]}
+    assert (
+        await client.post("/api/rooms/join", json=join, headers=owner["headers"])
+    ).status_code == 200
+    denied = await client.post("/api/rooms/join", json=join, headers=stranger["headers"])
+    assert denied.status_code == 403
+    invite = {"inviteCode": room["inviteCode"]}
+    await client.post("/api/rooms/join-invite", json=invite, headers=stranger["headers"])
+    again = await client.post("/api/rooms/join", json=join, headers=stranger["headers"])
+    assert again.status_code == 200

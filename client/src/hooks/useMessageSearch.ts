@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { api } from '../lib/api';
 
 export interface SearchMessage {
   id: string;
@@ -10,8 +11,6 @@ export interface SearchMessage {
   room?: { id: string; name: string };
 }
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
-
 export default function useMessageSearch() {
   const [results, setResults] = useState<SearchMessage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -21,13 +20,7 @@ export default function useMessageSearch() {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      if (q) params.append('q', q);
-      if (roomId) params.append('roomId', roomId);
-      if (sessionId) params.append('sessionId', sessionId);
-      const res = await fetch(`${API_URL}/api/chat/search?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to search messages');
-      const data = await res.json();
+      const data = await api.get('/api/chat/search', { q, roomId, sessionId });
       setResults(data);
     } catch (e: any) {
       setError(e.message);

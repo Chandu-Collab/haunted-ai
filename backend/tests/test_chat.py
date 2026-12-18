@@ -144,3 +144,11 @@ async def test_greeting_and_image_analysis(client, fake_ai):
     fake_ai.fail = True
     res = await client.post("/api/chat/analyze-image", json={"imageBase64": image})
     assert res.json()["analysis"]["mood"] == "enigmatic"
+
+
+def test_keyword_mood_counts_emotion_words_toward_polarity():
+    from app.services.sentiment import analyze_mood
+
+    assert analyze_mood("I am so happy today")["overallSentiment"] > 0
+    assert analyze_mood("I feel sad and lonely")["overallSentiment"] < 0
+    assert analyze_mood("The hallway is long")["overallSentiment"] == 0

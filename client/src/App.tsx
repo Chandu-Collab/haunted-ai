@@ -53,6 +53,7 @@ import SentimentDashboard from './components/SentimentDashboard';
 
 // Utils
 import { GHOST_PERSONALITIES, type GhostPersonality } from './utils/ghostPersonalities';
+import { api, ApiError, assetUrl, streamChat } from './lib/api';
 
 // Types
 interface Message {
@@ -70,9 +71,6 @@ interface Message {
 interface EnhancedMessage extends Message {
   analysis?: AIAnalysis;
 }
-
-// API configuration
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 const App = () => {
   const [sessionId] = useState(`session-${Math.random().toString(36).substring(2, 9)}`);
@@ -93,7 +91,7 @@ const App = () => {
   const { autoStoreMemory, analyzeMessageSentiment, updateGhostRelationship } = useAIMemory();
   
   // Room join handler
-  const { user, getToken } = useAuth();
+  const { user } = useAuth();
   const { saveSessionToStorage } = useChatHistory();
   const { rituals, loading: ritualsLoading, fetchRituals } = usePersonalRituals();
   // Track previous room for leave ritual
@@ -115,19 +113,10 @@ const App = () => {
       ]);
     }
     try {
-      const res = await fetch(`${API_URL}/api/rooms/join`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {})
-        },
-        body: JSON.stringify({ roomId: room.id, userId: user.id })
-      });
-      if (!res.ok) throw new Error('Failed to join room');
-      // Fetch the latest room info (with decorations)
-      await fetchRooms();
-      const updatedRoom = rooms.find(r => r.id === room.id);
-      setCurrentRoom(updatedRoom || room);
+      // The server answers with the room's latest info (including decorations)
+      const joined = await api.post('/api/rooms/join', { roomId: room.id, userId: user.id });
+      fetchRooms();
+      setCurrentRoom({ ...room, ...joined });
       // After joining, show greeting ritual
       if (rituals && rituals.greeting) {
         setMessages(prev => [
@@ -142,7 +131,7 @@ const App = () => {
       }
       prevRoomRef.current = room;
     } catch (e) {
-      alert('Failed to join room. Please try again.');
+      alert(e instanceof ApiError ? e.message : 'Failed to join room. Please try again.');
     }
   };
 
@@ -171,11 +160,8 @@ const App = () => {
       const updatedRoom = rooms.find(r => r.id === currentRoom.id);
       const decorations = updatedRoom?.decorations || currentRoom.decorations;
       if (decorations && decorations.wallpaper) {
-        let url = decorations.wallpaper;
-        if (url && !url.startsWith('http')) {
-          // Prepend backend URL if not absolute
-          url = `${API_URL.replace(/\/api.*/, '')}${url}`;
-        }
+        // Uploaded wallpapers are served by the backend
+        const url = assetUrl(decorations.wallpaper);
         setAppSettings(prev => ({ ...prev, roomWallpaper: url }));
       } else {
         setAppSettings(prev => ({ ...prev, roomWallpaper: null }));
@@ -218,25 +204,9 @@ const App = () => {
         // Clear any existing messages to ensure fresh start
         setMessages([]);
         
-        // Use unique parameters to prevent any server-side caching
-        const uniqueParams = new URLSearchParams({
-          timestamp: Date.now().toString(),
-          session: Math.random().toString(36).substring(2),
-          random: Math.floor(Math.random() * 10000).toString(),
-          uuid: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
+        const data = await api.get('/api/chat/greeting', { t: Date.now() }, {
+          headers: { 'Cache-Control': 'no-cache' }
         });
-        
-        const res = await fetch(`${API_URL}/api/chat/greeting?${uniqueParams}`, { 
-          method: 'GET',
-          headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0',
-            'X-Requested-With': 'XMLHttpRequest'
-          }
-        });
-        if (!res.ok) throw new Error('Failed to fetch greeting');
-        const data = await res.json();
         
         const uniqueId = `welcome-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const greetingContent = data.greeting || fallbackGreetings[Math.floor(Math.random() * fallbackGreetings.length)];
@@ -667,26 +637,35 @@ const App = () => {
     // Fetch full AI reply from backend and translate if needed
     (async () => {
       try {
-        const response = await fetch(`${API_URL}/api/chat/send`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: messageContent,
-            sessionId,
-            personalityId: appSettings.ghostPersonality.id,
-            ...(imageBase64 && { imageBase64 }),
-            language: appSettings.language || 'en'
-          })
-        });
-        if (!response.ok) throw new Error('Failed to get AI reply');
-        const data = await response.json();
-        // Use the latest ghost message from the returned messages array
+        const chatBody = {
+          content: messageContent,
+          sessionId,
+          personalityId: appSettings.ghostPersonality.id,
+          ...(imageBase64 && { imageBase64 }),
+          language: appSettings.language || 'en'
+        };
+        // Stream the reply so the ghost "types" it word by word
         let aiReply = '';
-        if (data.messages && Array.isArray(data.messages)) {
-          const lastGhost = [...data.messages].reverse().find(m => m.isGhost);
-          aiReply = lastGhost?.content || '';
-        } else {
-          aiReply = data.response || data.reply || '';
+        try {
+          let streamed = '';
+          const done = await streamChat(chatBody, piece => {
+            streamed += piece;
+            setMessages(prev => prev.map(msg =>
+              msg.id === ghostMsgId ? { ...msg, content: streamed } : msg
+            ));
+          });
+          aiReply = done.message?.content || streamed;
+        } catch (streamError) {
+          // Only retry with the regular endpoint when the stream couldn't start at all
+          // (network/proxy trouble). Other errors would save the message twice.
+          if (!(streamError instanceof ApiError) || ![0, 404, 405].includes(streamError.status)) {
+            throw streamError;
+          }
+          const data = await api.post('/api/chat/send', chatBody);
+          const lastGhost = Array.isArray(data?.messages)
+            ? [...data.messages].reverse().find((m: any) => m.isGhost)
+            : null;
+          aiReply = lastGhost?.content || data?.reply || '';
         }
         // Hauntify the ghost reply
         let haunted = hauntifyMessage(aiReply);

@@ -94,6 +94,7 @@ _NEGATIVE = [
     "disappointed",
     "frustrated",
 ]
+_NEGATIVE_EMOTIONS = ("sadness", "anger", "fear")
 _INTENSIFIERS = ["very", "extremely", "incredibly", "absolutely", "completely"]
 
 _TOPIC_KEYWORDS: dict[str, list[str]] = {
@@ -132,8 +133,12 @@ def analyze_mood(text: str) -> dict[str, Any]:
         if score > confidence:
             dominant, confidence = emotion, score
 
-    score = sum(_contains_word(normalized, w) for w in _POSITIVE) - sum(
-        _contains_word(normalized, w) for w in _NEGATIVE
+    # Polarity: plain positive/negative words plus the emotion words found above.
+    score = (
+        sum(_contains_word(normalized, w) for w in _POSITIVE)
+        + counts.get("joy", 0)
+        - sum(_contains_word(normalized, w) for w in _NEGATIVE)
+        - sum(counts.get(e, 0) for e in _NEGATIVE_EMOTIONS)
     )
     sentiment = "positive" if score > 0 else "negative" if score < 0 else "neutral"
 

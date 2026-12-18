@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
+import { api } from '../lib/api';
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 export interface ImageAnalysis {
   description: string;
@@ -55,23 +55,14 @@ export const useImageAnalysis = () => {
       // Convert image to base64
       const base64 = await fileToBase64(imageFile);
       
-      const response = await fetch(`${API_URL}/api/chat/analyze-image`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          imageBase64: base64.split(',')[1], // Remove data:image/jpeg;base64, prefix
-          personalityId,
-          preferences
-        }),
+      // Send the full data URL: the server reads the image type from its prefix
+      const result = await api.post('/api/chat/analyze-image', {
+        imageBase64: base64,
+        personalityId,
+        preferences
       });
-
-      if (response.ok) {
-        const result = await response.json();
-        setCurrentAnalysis(result.analysis);
-        return result.analysis;
-      }
+      setCurrentAnalysis(result.analysis);
+      return result.analysis;
     } catch (error) {
       console.error('Error analyzing image:', error);
     } finally {

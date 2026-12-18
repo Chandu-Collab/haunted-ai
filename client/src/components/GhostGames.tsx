@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import useAudio from '../hooks/useAudio';
 import useGhostInteractions from '../hooks/useGhostInteractions';
 import Portal from './Portal';
+import { api } from '../lib/api';
 
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 interface Props {
   isOpen: boolean;
@@ -246,17 +246,7 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
     ];
     
     try {
-      const res = await fetch(`${API_URL}/api/games/riddle`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ difficulty, includeHint: true })
-      });
-      
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      
-      const data = await res.json();
+      const data = await api.post('/api/games/riddle', { difficulty, includeHint: true });
       if (data && data.question && data.answer) {
         setCurrentRiddle({ question: data.question, answer: data.answer, hint: data.hint });
         startRiddle(data.question, data.answer);
@@ -322,17 +312,7 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
     ];
     
     try {
-      const res = await fetch(`${API_URL}/api/games/trivia`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ difficulty, includeHint: true })
-      });
-      
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      
-      const data = await res.json();
+      const data = await api.post('/api/games/trivia', { difficulty, includeHint: true });
       if (data && data.question && data.options && data.answer) {
         setCurrentTrivia({ question: data.question, options: data.options, answer: data.answer, hint: data.hint });
         return; // Success, exit early
@@ -354,17 +334,7 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
     const sequenceLength = difficulty === 'easy' ? 3 : difficulty === 'medium' ? 5 : difficulty === 'hard' ? 7 : 9;
     
     try {
-      const res = await fetch(`${API_URL}/api/games/memory`, { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ difficulty })
-      });
-      
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      
-      const data = await res.json();
+      const data = await api.post('/api/games/memory', { difficulty });
       if (data && Array.isArray(data.sequence)) {
         setCurrentMemory({ sequence: data.sequence, userSequence: [], completed: false, difficulty });
         return; // Success, exit early

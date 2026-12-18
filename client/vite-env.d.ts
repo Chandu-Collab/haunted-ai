@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_URL: string;
+  /** Address of the FastAPI backend, e.g. http://localhost:8000 */
+  readonly VITE_API_BASE_URL?: string;
 }
 
 interface ImportMeta {

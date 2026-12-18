@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import useRooms from '../hooks/useRooms';
+import { api, ApiError } from '../lib/api';
 
 type RoomType = 'haunted' | 'group_chat';
 type RoomPrivacy = 'public' | 'private' | 'invite_only';
@@ -42,8 +43,6 @@ export default function RoomSelector({ onJoin, currentRoomId, onClose }: RoomSel
   const [newRoomChatMode, setNewRoomChatMode] = useState<ChatMode>('balanced');
   const [maxParticipants, setMaxParticipants] = useState(10);
   
-  const API_URL = import.meta.env.VITE_API_BASE_URL;
-
   // Separate rooms by type
   const hauntedRooms = rooms.filter((room: Room) => !room.type || room.type === 'haunted');
   const groupChatRooms = rooms.filter((room: Room) => room.type === 'group_chat');
@@ -67,15 +66,7 @@ export default function RoomSelector({ onJoin, currentRoomId, onClose }: RoomSel
         roomData.aiInterventionDelay = 30;
       }
       
-      const res = await fetch(`${API_URL}/api/rooms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(roomData)
-      });
-      
-      if (!res.ok) throw new Error('Failed to create room');
-      
-      const createdRoom = await res.json();
+      const createdRoom = await api.post('/api/rooms', roomData);
       
       // Reset form
       setNewRoomName('');
@@ -92,7 +83,7 @@ export default function RoomSelector({ onJoin, currentRoomId, onClose }: RoomSel
       }
       
     } catch (e) {
-      alert('Failed to create room.');
+      alert(e instanceof ApiError ? e.message : 'Failed to create room.');
     } finally {
       setCreating(false);
     }
@@ -102,18 +93,8 @@ export default function RoomSelector({ onJoin, currentRoomId, onClose }: RoomSel
     if (!inviteCode.trim()) return;
     setJoiningByInvite(true);
     try {
-      const res = await fetch(`${API_URL}/api/rooms/join-invite`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inviteCode, userId: 1 }) // You'll need to get actual user ID
-      });
-      
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to join room');
-      }
-      
-      const room = await res.json();
+      // The server identifies the user from their login token
+      const room = await api.post('/api/rooms/join-invite', { inviteCode: inviteCode.trim() });
       onJoin({ id: room.id, name: room.name });
       setInviteCode('');
       

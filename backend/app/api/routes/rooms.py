@@ -113,7 +113,10 @@ async def create_room(body: CreateRoomBody, user: CurrentUser, db: DB) -> RoomDe
 async def join_room(body: JoinRoomBody, user: CurrentUser, db: DB) -> RoomOut:
     ensure_self(user, str(body.user_id) if body.user_id is not None else None)
     room = await _get(db, body.room_id)
-    if room.privacy != "public":
+    is_member = await db.scalar(
+        select(RoomMember.id).where(RoomMember.room_id == room.id, RoomMember.user_id == user.id)
+    )
+    if room.privacy != "public" and not is_member:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This room needs an invite code")
     await _join(db, room, user.id)
     return await _room_out(db, room)

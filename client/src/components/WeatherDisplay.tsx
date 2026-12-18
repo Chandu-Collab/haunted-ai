@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { api } from '../lib/api';
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 interface WeatherData {
   condition: string;
@@ -102,38 +102,26 @@ const WeatherDisplay: React.FC<WeatherDisplayProps> = ({ className = '' }) => {
 
   const fetchSpiritualAtmosphere = async (lat: number, lon: number) => {
     try {
-      const response = await fetch(`${API_URL}/api/chat/spiritual-atmosphere`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ lat, lon }),
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.data) {
-          setSpiritualData(result.data);
-          // Convert spiritual data to weather format for compatibility
-          setWeather({
-            condition: result.data.weather.condition,
-            temperature: result.data.weather.temperature,
-            description: result.data.weather.description,
-            humidity: result.data.atmosphericFactors.humidity,
-            windSpeed: result.data.atmosphericFactors.windSpeed,
-            pressure: result.data.atmosphericFactors.pressure,
-            visibility: result.data.atmosphericFactors.visibility,
-            isNight: result.data.isNight,
-            moonPhase: result.data.moonPhase,
-            spiritualIntensity: result.data.spiritualIntensity,
-            paranormalActivity: result.data.paranormalActivity,
-            veilThinness: result.data.veilThinness,
-            mood: result.data.mood as WeatherData['mood'],
-            location: result.data.location,
-          });
-        }
-      } else {
-        throw new Error('Failed to fetch spiritual atmosphere');
+      const result = await api.post('/api/chat/spiritual-atmosphere', { lat, lon });
+      if (result.success && result.data) {
+        setSpiritualData(result.data);
+        // Convert spiritual data to weather format for compatibility
+        setWeather({
+          condition: result.data.weather.condition,
+          temperature: result.data.weather.temperature,
+          description: result.data.weather.description,
+          humidity: result.data.atmosphericFactors.humidity,
+          windSpeed: result.data.atmosphericFactors.windSpeed,
+          pressure: result.data.atmosphericFactors.pressure,
+          visibility: result.data.atmosphericFactors.visibility,
+          isNight: result.data.isNight,
+          moonPhase: result.data.moonPhase,
+          spiritualIntensity: result.data.spiritualIntensity,
+          paranormalActivity: result.data.paranormalActivity,
+          veilThinness: result.data.veilThinness,
+          mood: result.data.mood as WeatherData['mood'],
+          location: result.data.location,
+        });
       }
     } catch (error) {
       console.error('Error fetching spiritual atmosphere:', error);
@@ -146,11 +134,8 @@ const WeatherDisplay: React.FC<WeatherDisplayProps> = ({ className = '' }) => {
 
   const fetchWeatherWithCoords = async (lat: number, lon: number) => {
     try {
-      const response = await fetch(`${API_URL}/api/chat/weather?lat=${lat}&lon=${lon}`);
-      if (response.ok) {
-        const result = await response.json();
-        setWeather(result.weather);
-      }
+      const result = await api.get('/api/chat/weather', { lat, lon });
+      setWeather(result.weather);
     } catch (error) {
       console.error('Error fetching weather with coordinates:', error);
       fetchRandomWeather();
@@ -159,11 +144,8 @@ const WeatherDisplay: React.FC<WeatherDisplayProps> = ({ className = '' }) => {
 
   const fetchRandomWeather = async () => {
     try {
-      const response = await fetch(`${API_URL}/api/chat/weather`);
-      if (response.ok) {
-        const result = await response.json();
-        setWeather(result.weather);
-      }
+      const result = await api.get('/api/chat/weather');
+      setWeather(result.weather);
     } catch (error) {
       console.error('Error fetching weather:', error);
     } finally {

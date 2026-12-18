@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 
 export interface Room {
   id: number;
   name: string;
-  users: { id: string; email: string }[];
-  decorations?: Record<string, any>;
+  type?: 'haunted' | 'group_chat';
+  description?: string | null;
+  privacy?: 'public' | 'private' | 'invite_only';
+  maxParticipants?: number;
+  participantCount?: number;
+  chatMode?: string | null;
+  theme?: Record<string, any> | null;
+  decorations?: Record<string, any> | null;
 }
-
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 export default function useRooms() {
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -18,9 +23,7 @@ export default function useRooms() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/api/rooms`);
-      if (!res.ok) throw new Error('Failed to fetch rooms');
-      const data = await res.json();
+      const data = await api.get('/api/rooms');
       setRooms(data);
     } catch (e: any) {
       setError(e.message);

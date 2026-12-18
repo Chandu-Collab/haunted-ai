@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
+import { api, ApiError } from '../lib/api';
 import useAuth from './useAuth';
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 export interface Memory {
   id: number;
@@ -75,16 +74,12 @@ export interface AIContext {
 }
 
 export const useAIMemory = () => {
-  const { user, getToken } = useAuth();
+  const { user } = useAuth();
   const [memories, setMemories] = useState<Memory[]>([]);
   const [currentRelationship, setCurrentRelationship] = useState<GhostRelationship | null>(null);
   const [sentimentTrend, setSentimentTrend] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const getAuthHeaders = () => ({
-    headers: { Authorization: `Bearer ${getToken()}` }
-  });
 
   // Store a new memory
   const storeMemory = useCallback(async (
@@ -98,22 +93,22 @@ export const useAIMemory = () => {
       setIsLoading(true);
       setError(null);
 
-      await axios.post(`${API_URL}/api/ai-memory/memory`, {
+      await api.post('/api/ai-memory/memory', {
         userId: user.id,
         content,
         type,
         context
-      }, getAuthHeaders());
+      });
 
       // Refresh memories after storing
       await fetchMemories();
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to store memory');
+      setError((err instanceof ApiError ? err.message : '') || 'Failed to store memory');
       console.error('Store memory error:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Fetch relevant memories
   const fetchMemories = useCallback(async (query?: string, limit: number = 5): Promise<Memory[]> => {
@@ -127,22 +122,19 @@ export const useAIMemory = () => {
       if (query) params.append('query', query);
       params.append('limit', limit.toString());
 
-      const response = await axios.get(
-        `${API_URL}/api/ai-memory/memory/${user.id}?${params.toString()}`,
-        getAuthHeaders()
-      );
+      const response = await api.get(`/api/ai-memory/memory/${user.id}?${params.toString()}`);
 
-      const fetchedMemories = response.data.memories || [];
+      const fetchedMemories = response.memories || [];
       setMemories(fetchedMemories);
       return fetchedMemories;
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to fetch memories');
+      setError((err instanceof ApiError ? err.message : '') || 'Failed to fetch memories');
       console.error('Fetch memories error:', err);
       return [];
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Analyze message sentiment
   const analyzeMessageSentiment = useCallback(async (
@@ -152,18 +144,18 @@ export const useAIMemory = () => {
     if (!user?.id) return null;
 
     try {
-      const response = await axios.post(`${API_URL}/api/ai-memory/sentiment/analyze`, {
+      const response = await api.post('/api/ai-memory/sentiment/analyze', {
         userId: user.id,
         messageId,
         content
-      }, getAuthHeaders());
+      });
 
-      return response.data.analysis;
+      return response.analysis;
     } catch (err: any) {
       console.error('Analyze sentiment error:', err);
       return null;
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Update ghost relationship
   const updateGhostRelationship = useCallback(async (
@@ -183,23 +175,23 @@ export const useAIMemory = () => {
       setIsLoading(true);
       setError(null);
 
-      const response = await axios.post(`${API_URL}/api/ai-memory/relationship/update`, {
+      const response = await api.post('/api/ai-memory/relationship/update', {
         userId: user.id,
         ghostPersonalityId,
         interactionData
-      }, getAuthHeaders());
+      });
 
-      const relationship = response.data.relationship;
+      const relationship = response.relationship;
       setCurrentRelationship(relationship);
       return relationship;
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to update relationship');
+      setError((err instanceof ApiError ? err.message : '') || 'Failed to update relationship');
       console.error('Update relationship error:', err);
       return null;
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Get current relationship status
   const getRelationshipStatus = useCallback(async (
@@ -208,19 +200,16 @@ export const useAIMemory = () => {
     if (!user?.id) return null;
 
     try {
-      const response = await axios.get(
-        `${API_URL}/api/ai-memory/relationship/${user.id}/${ghostPersonalityId}`,
-        getAuthHeaders()
-      );
+      const response = await api.get(`/api/ai-memory/relationship/${user.id}/${ghostPersonalityId}`);
 
-      const relationship = response.data.relationship;
+      const relationship = response.relationship;
       setCurrentRelationship(relationship);
       return relationship;
     } catch (err: any) {
       console.error('Get relationship status error:', err);
       return null;
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Generate AI context for enhanced responses
   const generateAIContext = useCallback(async (
@@ -230,37 +219,34 @@ export const useAIMemory = () => {
     if (!user?.id) return null;
 
     try {
-      const response = await axios.post(`${API_URL}/api/ai-memory/context`, {
+      const response = await api.post('/api/ai-memory/context', {
         userId: user.id,
         ghostPersonalityId,
         currentMessage
-      }, getAuthHeaders());
+      });
 
-      return response.data.context;
+      return response.context;
     } catch (err: any) {
       console.error('Generate AI context error:', err);
       return null;
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Get sentiment trend
   const fetchSentimentTrend = useCallback(async (days: number = 7) => {
     if (!user?.id) return;
 
     try {
-      const response = await axios.get(
-        `${API_URL}/api/ai-memory/sentiment/trend/${user.id}?days=${days}`,
-        getAuthHeaders()
-      );
+      const response = await api.get(`/api/ai-memory/sentiment/trend/${user.id}?days=${days}`);
 
-      const trend = response.data.sentimentTrend;
+      const trend = response.sentimentTrend;
       setSentimentTrend(trend);
       return trend;
     } catch (err: any) {
       console.error('Fetch sentiment trend error:', err);
       return null;
     }
-  }, [user?.id, getToken]);
+  }, [user?.id]);
 
   // Auto-store important memories from conversations
   const autoStoreMemory = useCallback(async (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 
 export type GhostPersonalityTrait = 'friendly' | 'mysterious' | 'mischievous' | 'wise' | 'playful' | 'dark' | 'protective' | 'ancient';
 export type VoiceTone = 'whisper' | 'echo' | 'normal' | 'deep' | 'high' | 'robotic' | 'ethereal';
@@ -55,8 +56,6 @@ export interface GhostProfile {
   updatedAt?: Date;
 }
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
-
 export default function useGhostProfiles() {
   const [ghosts, setGhosts] = useState<GhostProfile[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,16 +65,11 @@ export default function useGhostProfiles() {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      if (filters?.active !== undefined) params.append('active', filters.active.toString());
-      if (filters?.featured !== undefined) params.append('featured', filters.featured.toString());
-      if (filters?.createdBy) params.append('createdBy', filters.createdBy);
-      
-      const url = `${API_URL}/api/ghosts${params.toString() ? '?' + params.toString() : ''}`;
-      const res = await fetch(url);
-      
-      if (!res.ok) throw new Error('Failed to fetch ghost profiles');
-      const data = await res.json();
+      const data = await api.get('/api/ghosts', {
+        active: filters?.active,
+        featured: filters?.featured,
+        createdBy: filters?.createdBy
+      });
       setGhosts(data);
     } catch (e: any) {
       setError(e.message);
@@ -85,63 +79,27 @@ export default function useGhostProfiles() {
   };
 
   const createGhost = async (ghostData: Partial<GhostProfile>) => {
-    try {
-      const res = await fetch(`${API_URL}/api/ghosts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ghostData)
-      });
-      if (!res.ok) throw new Error('Failed to create ghost profile');
-      const newGhost = await res.json();
-      setGhosts(prev => [...prev, newGhost]);
-      return newGhost;
-    } catch (error: any) {
-      throw new Error(error.message);
-    }
+    const newGhost = await api.post('/api/ghosts', ghostData);
+    setGhosts(prev => [...prev, newGhost]);
+    return newGhost;
   };
 
   const updateGhost = async (id: string, updateData: Partial<GhostProfile>) => {
-    try {
-      const res = await fetch(`${API_URL}/api/ghosts/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updateData)
-      });
-      if (!res.ok) throw new Error('Failed to update ghost profile');
-      const updatedGhost = await res.json();
-      setGhosts(prev => prev.map(g => g.id === id ? updatedGhost : g));
-      return updatedGhost;
-    } catch (error: any) {
-      throw new Error(error.message);
-    }
+    const updatedGhost = await api.put(`/api/ghosts/${encodeURIComponent(id)}`, updateData);
+    setGhosts(prev => prev.map(g => g.id === id ? updatedGhost : g));
+    return updatedGhost;
   };
 
   const deleteGhost = async (id: string) => {
-    try {
-      const res = await fetch(`${API_URL}/api/ghosts/${id}`, {
-        method: 'DELETE'
-      });
-      if (!res.ok) throw new Error('Failed to delete ghost profile');
-      setGhosts(prev => prev.filter(g => g.id !== id));
-    } catch (error: any) {
-      throw new Error(error.message);
-    }
+    await api.delete(`/api/ghosts/${encodeURIComponent(id)}`);
+    setGhosts(prev => prev.filter(g => g.id !== id));
   };
 
-  const cloneGhost = async (id: string, newName: string, createdBy?: string) => {
-    try {
-      const res = await fetch(`${API_URL}/api/ghosts/${id}/clone`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName, createdBy })
-      });
-      if (!res.ok) throw new Error('Failed to clone ghost profile');
-      const clonedGhost = await res.json();
-      setGhosts(prev => [...prev, clonedGhost]);
-      return clonedGhost;
-    } catch (error: any) {
-      throw new Error(error.message);
-    }
+  // The clone belongs to the signed-in user (the server reads it from the login token)
+  const cloneGhost = async (id: string, newName: string) => {
+    const clonedGhost = await api.post(`/api/ghosts/${encodeURIComponent(id)}/clone`, { name: newName });
+    setGhosts(prev => [...prev, clonedGhost]);
+    return clonedGhost;
   };
 
   useEffect(() => {

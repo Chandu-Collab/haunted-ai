@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { api, downloadFile } from '../lib/api';
 
 export interface HistoryMessage {
   id: string;
@@ -11,8 +12,6 @@ export interface HistoryMessage {
   room?: { id: string; name: string };
 }
 
-const API_URL = import.meta.env.VITE_API_BASE_URL;
-
 export default function useChatHistory() {
   const [messages, setMessages] = useState<HistoryMessage[]>([]);
   const [sessions, setSessions] = useState<string[]>([]);
@@ -23,9 +22,7 @@ export default function useChatHistory() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/api/chat/history/${sessionId}`);
-      if (!res.ok) throw new Error('Failed to load chat history');
-      const data = await res.json();
+      const data = await api.get(`/api/chat/history/${encodeURIComponent(sessionId)}`);
       setMessages(data);
       return data;
     } catch (e: any) {
@@ -101,16 +98,7 @@ export default function useChatHistory() {
 
   const exportChatHistory = async (sessionId: string, format: 'txt' | 'json' = 'txt') => {
     try {
-      let url = `${API_URL}/api/chat/export?sessionId=${sessionId}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Failed to export chat history');
-      const blob = await res.blob();
-      const link = document.createElement('a');
-      link.href = window.URL.createObjectURL(blob);
-      link.download = `chat_history_${sessionId}.${format}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await downloadFile('/api/chat/export', { sessionId }, `chat_history_${sessionId}.txt`);
       return true;
     } catch (e) {
       console.error('Failed to export:', e);

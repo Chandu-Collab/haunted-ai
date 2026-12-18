@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { GhostPersonality } from '../utils/ghostPersonalities';
-
-const API_URL = import.meta.env.VITE_API_BASE_URL;
+import { api } from '../lib/api';
 
 export const usePersonalities = () => {
   const [personalities, setPersonalities] = useState<GhostPersonality[]>([]);
@@ -11,9 +10,7 @@ export const usePersonalities = () => {
   const fetchPersonalities = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/chat/personalities`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await api.get('/api/chat/personalities');
       setPersonalities(data);
       setError(null);
     } catch (err: any) {

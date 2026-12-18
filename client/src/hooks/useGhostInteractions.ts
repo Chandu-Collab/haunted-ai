@@ -6,6 +6,7 @@ export function useSeanceMode(sessionId?: string) {
   return state.seanceMode;
 }
 import { useEffect, useState, useRef } from 'react';
+import { api, getToken } from '../lib/api';
 
 type Achievement = {
   id: string;
@@ -66,7 +67,6 @@ export default function useGhostInteractions(sessionId?: string) {
   }, [state]);
 
   // Server sync (optional) - if a sessionId is provided, fetch and sync minimal fields.
-  const API_URL = import.meta.env.VITE_API_BASE_URL;
   const syncRef = useRef<{ timer?: number | null }>({ timer: null });
 
   useEffect(() => {
@@ -75,12 +75,7 @@ export default function useGhostInteractions(sessionId?: string) {
 
     (async () => {
       try {
-        const token = localStorage.getItem('jwt') || localStorage.getItem('authToken');
-        const res = await fetch(`${API_URL}/api/interactions/${encodeURIComponent(sessionId)}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined
-        });
-        if (!res.ok) return;
-        const serverState = await res.json();
+        const serverState = await api.get(`/api/interactions/${encodeURIComponent(sessionId)}`);
         if (!mounted) return;
         // merge server state into local state (prefer server achievements/energy/rooms)
         setState(s => ({ ...s, achievements: serverState.achievements || s.achievements, energy: typeof serverState.energy === 'number' ? serverState.energy : s.energy, roomsVisited: serverState.roomsVisited || s.roomsVisited }));
@@ -96,19 +91,20 @@ export default function useGhostInteractions(sessionId?: string) {
   useEffect(() => {
     if (!sessionId) return;
 
-    // Instantly sync to server on state change (no debounce)
-    (async () => {
-      try {
-        const token = localStorage.getItem('jwt') || localStorage.getItem('authToken');
-        await fetch(`${API_URL}/api/interactions/${encodeURIComponent(sessionId)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify({ energy: state.energy, addAchievements: state.achievements || [], addRooms: state.roomsVisited || [] })
-        });
-      } catch (e) {
-        // ignore for now
-      }
-    })();
+    // Saving progress needs an account; guests keep it in this browser only.
+    if (!getToken()) return;
+
+    // Wait for changes to settle so rapid clicks send one request, not many
+    const timer = window.setTimeout(() => {
+      api.patch(`/api/interactions/${encodeURIComponent(sessionId)}`, {
+        energy: state.energy,
+        addAchievements: state.achievements || [],
+        addRooms: state.roomsVisited || []
+      }).catch(() => {
+        // progress sync is best-effort; local state is the source of truth
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [state.energy, state.achievements, state.roomsVisited, sessionId]);
 
   const reactToMessage = (messageId: string, emoji: string) => {
@@ -213,12 +209,7 @@ export default function useGhostInteractions(sessionId?: string) {
   // Fetch a fortune from the backend AI API
   const getFortune = async (): Promise<string> => {
     try {
-      const res = await fetch(`${API_URL}/api/games/fortune`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (!res.ok) throw new Error('Failed to fetch fortune');
-      const data = await res.json();
+      const data = await api.get('/api/games/fortune');
       
       const fortuneFallbacks = [
         'The crystal ball grows cloudy...',

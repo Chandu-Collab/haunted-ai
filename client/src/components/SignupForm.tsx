@@ -10,8 +10,8 @@ export default function SignupForm({ onSuccess }: { onSuccess?: () => void }) {
   const [touched, setTouched] = React.useState({ email: false, password: false })
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  const passwordStrength = password.length >= 8 ? 'strong' : password.length >= 6 ? 'medium' : 'weak'
-  const passwordValid = password.length >= 6
+  const passwordStrength = password.length >= 12 ? 'strong' : password.length >= 8 ? 'medium' : 'weak'
+  const passwordValid = password.length >= 8
   const formValid = emailValid && passwordValid
 
   const submit = async (e?: React.FormEvent) => {
@@ -55,7 +55,7 @@ export default function SignupForm({ onSuccess }: { onSuccess?: () => void }) {
           className="w-full p-1 sm:p-2 bg-haunted-800 rounded mt-0.5 sm:mt-1 text-xs sm:text-sm"
         />
         {password.length > 0 && <div className="text-haunted-300 text-xs mt-0.5 sm:mt-1">Strength: <span className={passwordStrength==='strong'?'text-green-300':passwordStrength==='medium'?'text-yellow-300':'text-red-400'}>{passwordStrength}</span></div>}
-        {touched.password && !passwordValid && <div className="text-yellow-300 text-xs mt-0.5 sm:mt-1">Password should be at least 6 characters</div>}
+        {touched.password && !passwordValid && <div className="text-yellow-300 text-xs mt-0.5 sm:mt-1">Password should be at least 8 characters</div>}
       </div>
       {error && <div className="text-red-400 text-xs sm:text-sm mb-1 sm:mb-2">{error}</div>}
       <div className="flex items-center justify-end space-x-1 sm:space-x-2">

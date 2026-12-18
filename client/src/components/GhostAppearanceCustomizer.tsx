@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import useAuth from '../hooks/useAuth';
+import { api, ApiError } from '../lib/api';
 
 // Simple color and emoji options for demo
 const COLORS = ['#8a4fff', '#ff4fa3', '#4fffa3', '#ffd700', '#00bfff', '#ff6347'];
@@ -16,15 +17,15 @@ const GhostAppearanceCustomizer: React.FC = () => {
   // Fetch the user's ghost profile
   useEffect(() => {
     const fetchGhostProfile = async () => {
-      if (!user) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/ghosts`);
-        if (!res.ok) throw new Error('Failed to fetch ghost profiles');
-        const ghosts = await res.json();
-        // Find ghost profile by user email or other logic (adjust as needed)
-        // Here, we assume the ghost profile name matches the user's email or nickname
+        // Only the user's own ghosts can be edited
+        const ghosts = await api.get('/api/ghosts', { createdBy: user.id });
         let ghost = ghosts.find((g: any) => g.name === user.email || g.name === user.nickname);
-        if (!ghost && ghosts.length > 0) ghost = ghosts[0]; // fallback to first ghost
+        if (!ghost && ghosts.length > 0) ghost = ghosts[0];
         if (ghost) {
           setGhostId(ghost.id);
           if (ghost.appearance) {
@@ -48,20 +49,15 @@ const GhostAppearanceCustomizer: React.FC = () => {
 
   const handleSave = async () => {
     if (!ghostId) {
-      alert('No ghost profile found to update.');
+      alert('Create a ghost in the Ghost Manager first, then customize its appearance here.');
       return;
     }
     setSaving(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/ghosts/appearance`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: ghostId, appearance: { color, emoji } })
-      });
-      if (!res.ok) throw new Error('Failed to update ghost appearance');
+      await api.post('/api/ghosts/appearance', { id: ghostId, appearance: { color, emoji } });
       alert('Ghost appearance updated!');
-    } catch {
-      alert('Failed to update ghost appearance.');
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : 'Failed to update ghost appearance.');
     } finally {
       setSaving(false);
     }

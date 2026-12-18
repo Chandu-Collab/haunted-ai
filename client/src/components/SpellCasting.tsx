@@ -1,6 +1,7 @@
 import React, { useState, useRef, forwardRef, memo } from 'react';
 import useGhostInteractions from '../hooks/useGhostInteractions';
 import Portal from './Portal';
+import { api, ApiError } from '../lib/api';
 
 interface Props {
   isOpen: boolean;
@@ -22,20 +23,11 @@ const SpellCasting = forwardRef<HTMLDivElement, Props>(function SpellCasting({ i
     if (!spellName.trim()) return 'The spirits are confused. Try a real spell!';
     
     try {
-      const API_URL = import.meta.env.VITE_API_BASE_URL;
-      const response = await fetch(`${API_URL}/api/games/spell`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spell: spellName })
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      
-      const data = await response.json();
+      const data = await api.post('/api/games/spell', { spell: spellName.trim() });
       return data.result || 'The spirits are silent...';
     } catch (err) {
+      // A refused spell is a real answer from the spirits, not an outage
+      if (err instanceof ApiError && err.status === 400) return `🚫 ${err.message}`;
       console.error('Error casting spell:', err);
       // Fallback spell results when server is unavailable
       const fallbackResults = [

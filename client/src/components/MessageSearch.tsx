@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import useMessageSearch from '../hooks/useMessageSearch';
 import useGhostProfiles from '../hooks/useGhostProfiles';
+import { ApiError, downloadFile } from '../lib/api';
 
 interface MessageSearchProps {
   roomId?: string;
@@ -21,22 +22,9 @@ const MessageSearch: React.FC<MessageSearchProps> = ({ roomId, sessionId, onClos
   // Export chat log handler
   const handleExport = async () => {
     try {
-      let url = `${import.meta.env.VITE_API_BASE_URL}/api/chat/export`;
-      const params = new URLSearchParams();
-      if (roomId) params.append('roomId', roomId);
-      if (sessionId) params.append('sessionId', sessionId);
-      if (params.toString()) url += `?${params.toString()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Failed to export chat log');
-      const blob = await res.blob();
-      const link = document.createElement('a');
-      link.href = window.URL.createObjectURL(blob);
-      link.download = 'spooky_chat_log.txt';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await downloadFile('/api/chat/export', { roomId, sessionId }, 'spooky_chat_log.txt');
     } catch (e) {
-      alert('Failed to export chat log.');
+      alert(e instanceof ApiError ? e.message : 'Failed to export chat log.');
     }
   };
 
