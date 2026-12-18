@@ -1,0 +1,243 @@
+{
+  "builtIn": [
+    {
+      "id": "mansion_mystery",
+      "title": "The Mansion's Secret",
+      "description": "Explore a haunted mansion and uncover its dark mysteries",
+      "genre": "horror",
+      "primaryMood": "suspenseful",
+      "difficulty": "medium",
+      "estimatedLength": "medium",
+      "themes": [
+        "haunted house",
+        "family secrets",
+        "supernatural"
+      ],
+      "segments": [
+        {
+          "id": "start",
+          "text": "You find yourself standing before an ancient oak door, its brass handle cold to the touch. Shadows dance across the walls as lightning illuminates the hallway. You hear a faint whisper calling your name from somewhere deep within the mansion...",
+          "choices": [
+            {
+              "id": "enter_cautiously",
+              "text": "Push the door open slowly and carefully",
+              "nextSegmentId": "careful_entry",
+              "consequenceMood": "cautious"
+            },
+            {
+              "id": "enter_boldly",
+              "text": "Throw the door open and stride confidently inside",
+              "nextSegmentId": "bold_entry",
+              "consequenceMood": "brave"
+            },
+            {
+              "id": "listen_first",
+              "text": "Press your ear to the door and listen",
+              "nextSegmentId": "listening",
+              "consequenceMood": "curious"
+            }
+          ],
+          "mood": "suspenseful",
+          "atmosphere": "A storm rages outside, casting eerie shadows through the windows",
+          "emotionalIntensity": "medium"
+        },
+        {
+          "id": "careful_entry",
+          "text": "The door creaks open to reveal a grand foyer draped in dust and memories. A crystal chandelier hangs precariously above, its crystals tinkling with each gust of wind. You notice fresh footprints in the dust leading toward a spiral staircase...",
+          "choices": [
+            {
+              "id": "follow_footprints",
+              "text": "Follow the mysterious footprints",
+              "nextSegmentId": "staircase_encounter",
+              "consequenceMood": "curious"
+            },
+            {
+              "id": "examine_chandelier",
+              "text": "Look up at the chandelier more closely",
+              "nextSegmentId": "chandelier_discovery",
+              "consequenceMood": "cautious"
+            },
+            {
+              "id": "call_out",
+              "text": "Call out \"Hello? Is anyone there?\"",
+              "nextSegmentId": "voice_response",
+              "consequenceMood": "brave"
+            }
+          ],
+          "mood": "mysterious",
+          "emotionalIntensity": "medium",
+          "atmosphere": "Dust motes dance in the pale moonlight streaming through tall windows"
+        },
+        {
+          "id": "bold_entry",
+          "text": "Your confident stride echoes through the mansion as you enter. Suddenly, the door slams shut behind you with a resounding crash! The sound reverberates through the halls, and you hear what sounds like distant laughter... or is it sobbing?",
+          "choices": [
+            {
+              "id": "try_door",
+              "text": "Try to open the door you just came through",
+              "nextSegmentId": "trapped",
+              "consequenceMood": "fearful"
+            },
+            {
+              "id": "shout_challenge",
+              "text": "Shout \"Show yourself!\" into the darkness",
+              "nextSegmentId": "ghost_appears",
+              "consequenceMood": "brave"
+            },
+            {
+              "id": "explore_forward",
+              "text": "Continue forward, ignoring the closed door",
+              "nextSegmentId": "deeper_mansion",
+              "consequenceMood": "curious"
+            }
+          ],
+          "mood": "frightening",
+          "emotionalIntensity": "high",
+          "atmosphere": "The air grows cold, and shadows seem to move independently of their sources"
+        },
+        {
+          "id": "listening",
+          "text": "Pressing your ear to the door, you hear the faint sound of a music box playing a melancholic melody. The tune is hauntingly beautiful, yet fills you with an inexplicable sadness. As you listen, you swear you hear a voice humming along...",
+          "choices": [
+            {
+              "id": "hum_along",
+              "text": "Start humming along with the melody",
+              "nextSegmentId": "musical_connection",
+              "consequenceMood": "curious"
+            },
+            {
+              "id": "knock_gently",
+              "text": "Knock gently on the door",
+              "nextSegmentId": "gentle_response",
+              "consequenceMood": "cautious"
+            },
+            {
+              "id": "back_away",
+              "text": "Step back from the door, unsettled",
+              "nextSegmentId": "retreat_attempt",
+              "consequenceMood": "fearful"
+            }
+          ],
+          "mood": "melancholic",
+          "emotionalIntensity": "medium",
+          "atmosphere": "The melody seems to come from everywhere and nowhere at once"
+        }
+      ]
+    },
+    {
+      "id": "lonely_spirit",
+      "title": "The Lonely Reader",
+      "description": "Meet a melancholic spirit in an ancient library",
+      "genre": "gothic",
+      "primaryMood": "melancholic",
+      "difficulty": "easy",
+      "estimatedLength": "short",
+      "themes": [
+        "loneliness",
+        "books",
+        "gentle ghost"
+      ],
+      "segments": [
+        {
+          "id": "start",
+          "text": "In the corner of the library, you notice a figure sitting alone, translucent and shimmering. She appears to be reading a book, but her eyes seem to look right through the pages. When she notices you, a sad smile crosses her ethereal features...",
+          "choices": [
+            {
+              "id": "approach_kindly",
+              "text": "Walk over and ask if she's alright",
+              "nextSegmentId": "kind_approach",
+              "consequenceMood": "brave"
+            },
+            {
+              "id": "observe_quietly",
+              "text": "Watch her quietly from a distance",
+              "nextSegmentId": "quiet_observation",
+              "consequenceMood": "cautious"
+            },
+            {
+              "id": "ask_about_book",
+              "text": "Ask what book she's reading",
+              "nextSegmentId": "book_discussion",
+              "consequenceMood": "curious"
+            }
+          ],
+          "mood": "melancholic",
+          "emotionalIntensity": "low",
+          "atmosphere": "Soft lamplight creates a warm but lonely ambiance among the dusty books"
+        }
+      ]
+    }
+  ],
+  "maxBuiltInScenes": 6,
+  "partsByLength": {
+    "short": 1,
+    "medium": 3,
+    "long": 5
+  },
+  "atmosphereByMood": {
+    "mysterious": "ethereal and enigmatic",
+    "frightening": "terrifying and oppressive",
+    "romantic": "passionate and otherworldly",
+    "dark": "shadowy and foreboding",
+    "hopeful": "uplifting yet supernatural",
+    "melancholic": "sorrowful and haunting",
+    "suspenseful": "tense and anticipatory",
+    "whimsical": "playful and magical",
+    "intense": "overwhelming and powerful",
+    "peaceful": "serene and spiritual"
+  },
+  "fallback": {
+    "openingByGenre": {
+      "horror": "approaches the crumbling gates of Ravenshollow Asylum, where screams once echoed through the night",
+      "mystery": "receives a cryptic phone call about a person who vanished without a trace",
+      "romance": "finds a bundle of love letters tied with a faded ribbon in an old trunk",
+      "adventure": "discovers a map leading to a treasure hidden in the spirit realm",
+      "psychological": "begins experiencing memories that don't belong to them",
+      "gothic": "inherits an ancestral estate along with its terrible family curse",
+      "supernatural": "suddenly develops the ability to see and communicate with spirits",
+      "thriller": "realizes they're being watched by a presence that grows stronger each day"
+    },
+    "moodLine": {
+      "mysterious": "Ancient symbols glow faintly on nearby surfaces, their meaning lost to mortal understanding.",
+      "frightening": "Terror grips the air itself as malevolent forces stir in the darkness.",
+      "romantic": "The atmosphere shimmers with the bittersweet essence of eternal love.",
+      "dark": "Oppressive shadows seem to have their own consciousness, watching and waiting.",
+      "hopeful": "Despite the supernatural atmosphere, a gentle warmth suggests protection from benevolent forces.",
+      "melancholic": "A profound sadness permeates everything, the weight of countless untold stories.",
+      "suspenseful": "Every sound and movement builds tension as unseen eyes watch from the void.",
+      "whimsical": "Playful spiritual energy dances through the air, bringing both wonder and uncertainty.",
+      "intense": "The supernatural forces crackle with overwhelming power that demands immediate attention.",
+      "peaceful": "Serene otherworldly energy flows around like a gentle embrace from beyond."
+    },
+    "continueLines": [
+      "Unexpected allies reveal themselves at the crucial moment.",
+      "Hidden connections between past and present become clear.",
+      "A twist in the tale changes everything previously understood.",
+      "Choices made in the past create consequences in the present."
+    ],
+    "choices": [
+      {
+        "text": "Step forward into the unknown",
+        "consequenceMood": "brave"
+      },
+      {
+        "text": "Observe from a safe distance",
+        "consequenceMood": "cautious"
+      },
+      {
+        "text": "Call out to any spirits present",
+        "consequenceMood": "curious"
+      }
+    ],
+    "endings": [
+      "The ghost steps back into the shadows, your tale now complete. The echoes of your choices will linger in the ethereal realm forever...",
+      "As the final chapter closes, the spirits whisper their gratitude for sharing in your story. The supernatural realm remembers...",
+      "Your journey through the otherworld reaches its end, but the connections forged will endure beyond the veil of reality..."
+    ]
+  },
+  "scenesPerPartByLength": {
+    "short": 4,
+    "medium": 2,
+    "long": 2
+  }
+}
