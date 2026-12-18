@@ -32,9 +32,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   const logout = () => {
+    const token = readToken()
+    const currentUserId = user?.id
+    if (token) {
+      api.post('/api/auth/logout').catch(() => {
+        /* best-effort server logout */
+      })
+    }
     localStorage.removeItem('jwt')
     localStorage.removeItem('authToken')
     localStorage.removeItem('haunted_user')
+    if (currentUserId) localStorage.removeItem(`haunted_session_id:${currentUserId}`)
+    localStorage.removeItem('haunted_session_id:guest')
     setUser(null)
   }
 

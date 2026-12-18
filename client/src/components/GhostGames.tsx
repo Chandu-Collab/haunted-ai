@@ -1,6 +1,7 @@
-import React, { useState, useEffect, forwardRef, memo, useCallback } from 'react';
+import React, { useState, useEffect, forwardRef, memo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useAudio from '../hooks/useAudio';
+import useAuth from '../hooks/useAuth';
 import useGhostInteractions from '../hooks/useGhostInteractions';
 import Portal from './Portal';
 import { api, getToken } from '../lib/api';
@@ -25,6 +26,10 @@ import { DIFFICULTY_LEVELS, POWER_UPS, ACHIEVEMENTS } from '../config/gameConfig
 
 const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGames({ isOpen, onClose, sessionId }, ref) {
   const { playSyntheticSound } = useAudio();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const gameKey = (name: string) => `ghostGame${name}:${userId || 'guest'}`;
+  const prevUserIdRef = useRef<string | null>(userId);
   const { state, startRiddle, solveRiddle, endGame } = useGhostInteractions(sessionId);
   
   // Game state
@@ -42,18 +47,18 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
   const [currentPattern, setCurrentPattern] = useState<{sequence: number[], userSequence: number[], completed?: boolean} | null>(null);
   const [currentWord, setCurrentWord] = useState<{scrambled: string, answer: string, hint?: string, completed?: boolean} | null>(null);
   
-  // Game progress
+  // Game progress (B23: keyed by user id so accounts never inherit each other's stats)
   const [feedback, setFeedback] = useState<string | null>(null);
   const [score, setScore] = useState(0);
-  const [coins, setCoins] = useState(() => parseInt(localStorage.getItem('ghostGameCoins') || '100'));
+  const [coins, setCoins] = useState(() => parseInt(localStorage.getItem(gameKey('Coins')) || '100'));
   const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(() => parseInt(localStorage.getItem('ghostGameBestStreak') || '0'));
-  const [totalPoints, setTotalPoints] = useState(() => parseInt(localStorage.getItem('ghostGameTotalPoints') || '0'));
-  const [gamesPlayed, setGamesPlayed] = useState(() => JSON.parse(localStorage.getItem('ghostGameModesPlayed') || '[]'));
+  const [bestStreak, setBestStreak] = useState(() => parseInt(localStorage.getItem(gameKey('BestStreak')) || '0'));
+  const [totalPoints, setTotalPoints] = useState(() => parseInt(localStorage.getItem(gameKey('TotalPoints')) || '0'));
+  const [gamesPlayed, setGamesPlayed] = useState<string[]>(() => JSON.parse(localStorage.getItem(gameKey('ModesPlayed')) || '[]'));
   
   // Power-ups and achievements
   const [activePowerUps, setActivePowerUps] = useState<string[]>([]);
-  const [unlockedAchievements, setUnlockedAchievements] = useState<string[]>(() => JSON.parse(localStorage.getItem('ghostGameAchievements') || '[]'));
+  const [unlockedAchievements, setUnlockedAchievements] = useState<string[]>(() => JSON.parse(localStorage.getItem(gameKey('Achievements')) || '[]'));
   const [showAchievement, setShowAchievement] = useState<any>(null);
   const [speedAnswers, setSpeedAnswers] = useState<number[]>([]);
   
@@ -89,14 +94,26 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
     };
   }, [sessionId]);
 
-  // Save progress to localStorage and sync to account when signed in (G4)
+  // B23: Reload/reset game stats whenever the signed-in user changes.
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      setCoins(parseInt(localStorage.getItem(gameKey('Coins')) || '100'));
+      setBestStreak(parseInt(localStorage.getItem(gameKey('BestStreak')) || '0'));
+      setTotalPoints(parseInt(localStorage.getItem(gameKey('TotalPoints')) || '0'));
+      setUnlockedAchievements(JSON.parse(localStorage.getItem(gameKey('Achievements')) || '[]'));
+      setGamesPlayed(JSON.parse(localStorage.getItem(gameKey('ModesPlayed')) || '[]'));
+    }
+  }, [userId]);
+
+  // Save progress to localStorage (per user) and sync to account when signed in (G4)
   const saveProgress = useCallback(() => {
-    localStorage.setItem('ghostGameCoins', coins.toString());
-    localStorage.setItem('ghostGameBestStreak', bestStreak.toString());
-    localStorage.setItem('ghostGameTotalPoints', totalPoints.toString());
-    localStorage.setItem('ghostGameAchievements', JSON.stringify(unlockedAchievements));
-    localStorage.setItem('ghostGameModesPlayed', JSON.stringify(gamesPlayed));
-  }, [coins, bestStreak, totalPoints, unlockedAchievements, gamesPlayed]);
+    localStorage.setItem(gameKey('Coins'), coins.toString());
+    localStorage.setItem(gameKey('BestStreak'), bestStreak.toString());
+    localStorage.setItem(gameKey('TotalPoints'), totalPoints.toString());
+    localStorage.setItem(gameKey('Achievements'), JSON.stringify(unlockedAchievements));
+    localStorage.setItem(gameKey('ModesPlayed'), JSON.stringify(gamesPlayed));
+  }, [userId, coins, bestStreak, totalPoints, unlockedAchievements, gamesPlayed]);
   
   useEffect(() => {
     saveProgress();
@@ -248,41 +265,22 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
   };
 
 
-  // Enhanced fetch functions with difficulty and hints
+  // Enhanced fetch functions with difficulty and hints (H2/D4: single offline message)
   const fetchRiddle = async () => {
     setCurrentRiddle(null);
     setFeedback('');
     setAnswer('');
-    
-    // Fallback riddles when server is unavailable
-    const fallbackRiddles = [
-      { question: "I float through walls and haunt your dreams. What am I?", answer: "ghost", hint: "I'm the main character of this app!" },
-      { question: "Orange and round, I glow at night. What am I?", answer: "pumpkin", hint: "Associated with Halloween" },
-      { question: "I have no body but make no sound. In darkness I can be found. What am I?", answer: "shadow", hint: "I follow you everywhere in light" },
-      { question: "I'm dead but I walk, I'm cold but I talk. What am I?", answer: "zombie", hint: "I want brains!" },
-      { question: "Black as night, I bring fright, on a broom I take flight. What am I?", answer: "witch", hint: "I cast spells and make potions" },
-      { question: "I have chains but no links, I rattle but don't think. What am I?", answer: "ghost", hint: "I'm bound to this realm" },
-      { question: "Round and bright, I light the night, but I'm not the moon so bright. What am I?", answer: "lantern", hint: "Jack carries me" },
-      { question: "I'm carved with a grin, a candle within, to scare and to win. What am I?", answer: "jack-o-lantern", hint: "A Halloween decoration" }
-    ];
-    
+
     try {
       const data = await api.post('/api/games/riddle', { difficulty, includeHint: true });
       if (data && data.question && data.answer) {
         setCurrentRiddle({ question: data.question, answer: data.answer, hint: data.hint });
         startRiddle(data.question, data.answer);
-        return; // Success, exit early
-      } else {
-        throw new Error('Invalid response format');
+        return;
       }
-    } catch (e) {
-      console.log('🔮 Server unavailable, using mystical backup riddles');
-      // Always use fallback on any error
-      const randomRiddle = fallbackRiddles[Math.floor(Math.random() * fallbackRiddles.length)];
-      setCurrentRiddle(randomRiddle);
-      startRiddle(randomRiddle.question, randomRiddle.answer);
-      setFeedback('🔮 Using mystical backup riddles (server offline)');
-      setTimeout(() => setFeedback(''), 3000);
+      throw new Error('Invalid response format');
+    } catch {
+      setFeedback("Can't reach the spirit realm right now. Please try again.");
     }
   };
 
@@ -291,62 +289,16 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
     setFeedback('');
     setAnswer('');
     setTriviaAnswered(false);
-    
-    // Fallback trivia when server is unavailable
-    const fallbackTrivia = [
-      { 
-        question: "Which famous ghost ship is said to sail the seas forever?", 
-        options: ["Flying Dutchman", "Black Pearl", "Titanic", "Queen Anne's Revenge"], 
-        answer: "Flying Dutchman",
-        hint: "It's from Dutch maritime folklore"
-      },
-      { 
-        question: "What do ghosts say to scare people?", 
-        options: ["Boo!", "Hello!", "Hi there!", "Good morning!"], 
-        answer: "Boo!",
-        hint: "It's a classic spooky sound"
-      },
-      { 
-        question: "On which night do ghosts and spirits roam freely?", 
-        options: ["Halloween", "Christmas", "New Year", "Easter"], 
-        answer: "Halloween",
-        hint: "October 31st"
-      },
-      { 
-        question: "What is another word for a ghost?", 
-        options: ["Spirit", "Angel", "Fairy", "Demon"], 
-        answer: "Spirit",
-        hint: "It's about the essence of a being"
-      },
-      { 
-        question: "Which tool do witches traditionally use for transportation?", 
-        options: ["Broomstick", "Magic Carpet", "Flying Car", "Pegasus"], 
-        answer: "Broomstick",
-        hint: "It's used for cleaning too!"
-      },
-      { 
-        question: "What creature transforms during a full moon?", 
-        options: ["Werewolf", "Vampire", "Ghost", "Zombie"], 
-        answer: "Werewolf",
-        hint: "They howl at the moon"
-      }
-    ];
-    
+
     try {
       const data = await api.post('/api/games/trivia', { difficulty, includeHint: true });
       if (data && data.question && data.options && data.answer) {
         setCurrentTrivia({ question: data.question, options: data.options, answer: data.answer, hint: data.hint });
-        return; // Success, exit early
-      } else {
-        throw new Error('Invalid response format');
+        return;
       }
-    } catch (e) {
-      console.log('🔮 Server unavailable, using mystical backup trivia');
-      // Always use fallback on any error
-      const randomTrivia = fallbackTrivia[Math.floor(Math.random() * fallbackTrivia.length)];
-      setCurrentTrivia(randomTrivia);
-      setFeedback('🔮 Using mystical backup trivia (server offline)');
-      setTimeout(() => setFeedback(''), 3000);
+      throw new Error('Invalid response format');
+    } catch {
+      setFeedback("Can't reach the spirit realm right now. Please try again.");
     }
   };
 

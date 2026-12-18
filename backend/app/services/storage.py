@@ -1,8 +1,8 @@
-"""Pluggable upload storage (G6).
+"""Upload storage entry point (G6).
 
-Defaults to local disk for development. To persist uploads on ephemeral hosts (e.g. Render),
-configure an S3-compatible bucket (AWS S3, Cloudflare R2, or Supabase Storage) and set
-STORAGE_BACKEND=s3 along with S3_BUCKET / S3_ENDPOINT_URL / S3_PUBLIC_BASE_URL.
+All uploads are currently written to local disk under ``settings.upload_dir``.
+Keeping this behind one helper lets an S3, Cloudflare R2, or Supabase Storage
+implementation be dropped in later without changing route code.
 """
 
 import asyncio

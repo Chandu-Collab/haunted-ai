@@ -41,7 +41,6 @@ import useChatHistory from './hooks/useChatHistory';
 import useVoiceSynthesis, { VoiceEffect } from './hooks/useVoiceSynthesis';
 import useBackgroundMusic from './hooks/useBackgroundMusic';
 import { useAIAnalysis, AIAnalysis } from './hooks/useAIAnalysis';
-import { useImageAnalysis, ImageAnalysis } from './hooks/useImageAnalysis';
 import usePersonalities from './hooks/usePersonalities';
 import usePersonalRituals from './hooks/usePersonalRituals';
 import PersonalitySelector from './components/PersonalitySelector';
@@ -98,7 +97,7 @@ function loadOrCreateSessionId(userId?: string | null): string {
 }
 
 const App = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [sessionId, setSessionId] = useState<string>(() => loadOrCreateSessionId(null));
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
   // Seance mode state for chat feature
@@ -487,7 +486,6 @@ const App = () => {
   } = useBackgroundMusic();
 
   const { currentAnalysis: aiAnalysis } = useAIAnalysis();
-  const { currentAnalysis: imageAnalysis } = useImageAnalysis();
 
   // Notification system
   const addNotification = useCallback((notification: Omit<typeof notifications[0], 'id'>) => {
@@ -635,7 +633,8 @@ const App = () => {
       content: messageContent || '📷 [Shared an image]',
       isGhost: false,
       timestamp: new Date().toISOString(),
-      personalityId: appSettings.ghostPersonality.id
+      personalityId: appSettings.ghostPersonality.id,
+      ...(imageBase64 ? { imageUrl: imageBase64 } : {}),
     };
 
     setMessages(prev => [...prev, userMessage]);
@@ -727,20 +726,6 @@ const App = () => {
     e.preventDefault();
     sendMessage(input);
   };
-
-  // Handle image analysis (B4: attach the actual image to the user's chat message)
-  const handleImageAnalyzed = useCallback((analysis: ImageAnalysis, imageBase64?: string) => {
-    if (appSettings.imageAnalysisEnabled) {
-      addNotification({
-        type: 'info',
-        title: 'Image Analyzed',
-        message: `The ghost sees: ${analysis.mood} atmosphere`,
-        duration: 4000
-      });
-
-      sendMessage('I shared an image with you. What do you sense in it?', imageBase64);
-    }
-  }, [appSettings.imageAnalysisEnabled, addNotification, sendMessage]);
 
   // Handle story messages
   const handleStoryMessage = useCallback((storyText: string) => {
@@ -1191,7 +1176,7 @@ const App = () => {
                 {user ? (
                   <div className="flex items-center space-x-2">
                     <div className="text-sm text-purple-200">{user.email}</div>
-                    <button onClick={() => { localStorage.removeItem('jwt'); localStorage.removeItem('haunted_user'); localStorage.removeItem(sessionKeyFor(user.id)); localStorage.removeItem(sessionKeyFor(null)); window.location.reload(); }} className="px-2 py-1 bg-haunted-800 rounded">Sign out</button>
+                    <button onClick={() => { logout(); }} className="px-2 py-1 bg-haunted-800 rounded">Sign out</button>
                   </div>
                 ) : (
                   <button onClick={() => setShowAuth(true)} className="px-2 py-1 bg-haunted-800 rounded" aria-label="Sign in" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setShowAuth(true); }}>Sign in</button>
@@ -1238,7 +1223,6 @@ const App = () => {
                   {appSettings.imageAnalysisEnabled && (
                     <ImageUpload 
                       onImageSelected={(imageBase64) => sendMessage('I shared an image with you. What do you sense in it?', imageBase64)}
-                      onImageAnalyzed={handleImageAnalyzed}
                       personalityId={appSettings.ghostPersonality.id}
                       defaultAnalysisGenre={appSettings.defaultAnalysisGenre}
                       defaultAnalysisMood={appSettings.defaultAnalysisMood}
@@ -1474,6 +1458,13 @@ const App = () => {
                         </div>
                       )}
                       
+                      {message.imageUrl && (
+                        <img
+                          src={assetUrl(message.imageUrl)}
+                          alt="Shared attachment"
+                          className="max-w-full max-h-60 rounded-lg mb-2 border border-purple-500/40"
+                        />
+                      )}
                       <TypewriterText 
                         key={message.id + '-' + message.content}
                         text={message.content}

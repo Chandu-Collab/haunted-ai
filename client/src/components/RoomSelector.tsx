@@ -1,25 +1,11 @@
 import React, { useState } from 'react';
 import useRooms from '../hooks/useRooms';
 import { api, ApiError } from '../lib/api';
+import type { Room } from '../types/api';
 
 type RoomType = 'haunted' | 'group_chat';
 type RoomPrivacy = 'public' | 'private' | 'invite_only';
 type ChatMode = 'ai_focused' | 'friends_focused' | 'balanced';
-
-interface Room {
-  id: number;
-  name: string;
-  type?: RoomType;
-  description?: string;
-  privacy?: RoomPrivacy;
-  participantCount?: number;
-  maxParticipants?: number;
-  chatMode?: ChatMode;
-  theme?: {
-    name?: string;
-    primaryColor?: string;
-  };
-}
 
 interface RoomSelectorProps {
   onJoin: (room: { id: number; name: string }) => void;

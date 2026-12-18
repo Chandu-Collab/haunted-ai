@@ -28,21 +28,7 @@ const SpellCasting = forwardRef<HTMLDivElement, Props>(function SpellCasting({ i
     } catch (err) {
       // A refused spell is a real answer from the spirits, not an outage
       if (err instanceof ApiError && err.status === 400) return `🚫 ${err.message}`;
-      console.error('Error casting spell:', err);
-      // Fallback spell results when server is unavailable
-      const fallbackResults = [
-        `✨ ${spellName} glows with mystical energy and lights up the darkness around you!`,
-        `🌟 Your ${spellName} spell creates dancing lights that swirl through the air!`,
-        `💫 The ${spellName} incantation summons a gentle breeze that whispers ancient secrets!`,
-        `🔮 Your ${spellName} spell causes nearby objects to shimmer with ethereal light!`,
-        `👻 The ${spellName} magic attracts friendly spirits who giggle and vanish!`,
-        `🕯️ ${spellName} conjures floating candles that illuminate hidden messages!`,
-        `⚡ Your ${spellName} spell crackles with purple lightning that dances between your fingers!`,
-        `🌙 The ${spellName} enchantment calls forth silver moonbeams that bathe everything in soft light!`,
-        `🧙‍♀️ Your ${spellName} magic transforms into sparkles that rain down like stardust!`,
-        `🔥 The ${spellName} spell ignites a warm, comforting fire that burns without heat!`
-      ];
-      return fallbackResults[Math.floor(Math.random() * fallbackResults.length)];
+      return "Can't reach the spirit realm right now. Please try again.";
     }
   };
 

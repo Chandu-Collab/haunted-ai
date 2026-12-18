@@ -1,18 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import type { Room } from '../types/api';
 
-export interface Room {
-  id: number;
-  name: string;
-  type?: 'haunted' | 'group_chat';
-  description?: string | null;
-  privacy?: 'public' | 'private' | 'invite_only';
-  maxParticipants?: number;
-  participantCount?: number;
-  chatMode?: string | null;
-  theme?: Record<string, any> | null;
-  decorations?: Record<string, any> | null;
-}
+export type { Room };
 
 export default function useRooms() {
   const [rooms, setRooms] = useState<Room[]>([]);

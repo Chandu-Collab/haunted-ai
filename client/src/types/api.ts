@@ -27,16 +27,16 @@ export interface ChatMessage {
 export interface Room {
   id: number;
   name: string;
-  type: string;
+  type?: string;
   description?: string | null;
-  privacy: string;
-  maxParticipants: number;
-  participantCount: number;
+  privacy?: string;
+  maxParticipants?: number;
+  participantCount?: number;
   chatMode?: string | null;
   theme?: Record<string, any> | null;
   decorations?: Record<string, any> | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface RoomMember {

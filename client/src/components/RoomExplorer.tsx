@@ -85,43 +85,18 @@ const RoomExplorer = forwardRef<HTMLDivElement, Props>((props, ref) => {
       const room = ROOMS.find(r => r.id === roomId);
       const baseDescription = room?.description || 'A mysterious room shrouded in darkness.';
       
-      // Try to fetch AI-enhanced description
+      // Try to fetch AI-enhanced description (H2/D4: single offline message)
       try {
         const data = await api.post('/api/games/room-description', { room: roomName });
         setRoomDescription(data.description || baseDescription);
-      } catch (apiError) {
-        // Fallback to local descriptions with some randomization
-        const visitCount = visitCounts[roomId] || 0;
-        const enhancedDescription = generateFallbackDescription(roomName, baseDescription, visitCount);
-        setRoomDescription(enhancedDescription);
+      } catch {
+        setRoomDescription(`${baseDescription} (Server unreachable right now.)`);
       }
     } catch (e) {
       setError('The spirits are restless... try again later.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const generateFallbackDescription = (roomName: string, baseDescription: string, visitCount: number) => {
-    const visitDescriptions = [
-      `As you enter the ${roomName.toLowerCase()}, ${baseDescription}`,
-      `Returning to the ${roomName.toLowerCase()}, you notice new details. ${baseDescription}`,
-      `The ${roomName.toLowerCase()} feels more familiar now. ${baseDescription}`,
-      `Your ${visitCount + 1} visit to the ${roomName.toLowerCase()} reveals hidden secrets. ${baseDescription}`
-    ];
-    
-    const randomElements = [
-      ' A cold breeze whispers through the air.',
-      ' Shadows dance mysteriously in the corners.',
-      ' You hear faint echoes of the past.',
-      ' The atmosphere grows thick with supernatural energy.',
-      ' Ancient spirits seem to acknowledge your presence.'
-    ];
-    
-    const baseText = visitDescriptions[Math.min(visitCount, visitDescriptions.length - 1)];
-    const randomElement = randomElements[Math.floor(Math.random() * randomElements.length)];
-    
-    return baseText + randomElement;
   };
 
   const handleToggleVisited = (roomId: string) => {

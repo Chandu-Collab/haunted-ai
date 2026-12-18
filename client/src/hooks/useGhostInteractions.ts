@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { api, getToken } from '../lib/api';
+import useAuth from './useAuth';
 
 type Achievement = {
   id: string;
@@ -59,17 +60,34 @@ export interface GhostInteractionsValue {
 
 const GhostInteractionsContext = createContext<GhostInteractionsValue | null>(null);
 
+function storageKeyFor(userId?: string | null): string {
+  return `${STORAGE_KEY}:${userId || 'guest'}`;
+}
+
+function loadInteractionsState(userId?: string | null): InteractionsState {
+  try {
+    const raw = localStorage.getItem(storageKeyFor(userId));
+    if (raw) return { ...defaultState, ...(JSON.parse(raw) as Partial<InteractionsState>) };
+  } catch {
+    /* storage unavailable */
+  }
+  return defaultState;
+}
+
 function useGhostInteractionsStore(initialSessionId?: string): GhostInteractionsValue {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const prevUserIdRef = useRef<string | null>(userId);
   const [activeSessionId, setActiveSessionIdState] = useState<string | undefined>(initialSessionId);
-  const [state, setState] = useState<InteractionsState>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return { ...defaultState, ...(JSON.parse(raw) as Partial<InteractionsState>) };
-    } catch {
-      /* storage unavailable */
+  const [state, setState] = useState<InteractionsState>(() => loadInteractionsState(userId));
+
+  // B23: Reset interaction state when the signed-in user changes so progress never leaks.
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      setState(loadInteractionsState(userId));
     }
-    return defaultState;
-  });
+  }, [userId]);
 
   const setActiveSessionId = useCallback((sid?: string) => {
     if (sid) setActiveSessionIdState(prev => (prev === sid ? prev : sid));
@@ -77,11 +95,11 @@ function useGhostInteractionsStore(initialSessionId?: string): GhostInteractions
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKeyFor(userId), JSON.stringify(state));
     } catch {
       /* storage unavailable */
     }
-  }, [state]);
+  }, [state, userId]);
 
   // Fetch server state once per active session
   useEffect(() => {
