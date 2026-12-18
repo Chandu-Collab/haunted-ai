@@ -133,7 +133,8 @@ alembic check                                         # fails if models and migr
 
 - Build: `pip install .`
 - Pre-deploy: `alembic upgrade head`
-- Start: `uvicorn app.asgi:app --host 0.0.0.0 --port $PORT`
+- Start: `uvicorn app.asgi:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
+  (`--proxy-headers` is required behind Render/reverse proxies so rate limiting uses the real client IP instead of the proxy IP.)
 - Set `ENVIRONMENT=production`, `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY` and `CORS_ORIGINS`.
 
 Uploaded room wallpapers are saved to `UPLOAD_DIR` on local disk. On hosts with an

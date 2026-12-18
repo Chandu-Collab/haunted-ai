@@ -31,10 +31,14 @@ class Settings(BaseSettings):
     weather_api_key: str = ""
 
     # CORS: comma-separated list of allowed frontend origins.
-    cors_origins: str = (
-        "https://haunted-ai.netlify.app,http://localhost:5173,http://localhost:5174,"
-        "http://127.0.0.1:5173"
-    )
+    # H7: Keep only localhost as the default; require explicit CORS_ORIGINS in production.
+    cors_origins: str = "http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173"
+
+    # H10: Chat & rooms tuning (configurable via environment without redeploying code)
+    chat_history_turns: int = 12
+    chat_history_limit: int = 50
+    room_invite_code_length: int = 8
+    rooms_list_limit: int = 200
 
     # Uploads
     upload_dir: str = "uploads"

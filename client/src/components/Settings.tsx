@@ -155,7 +155,7 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose, settings, onSettin
       personalityChanged: settings.ghostPersonality.id !== localSettings.ghostPersonality.id
     });
     
-    setLocalSettings(newSettings);
+    setLocalSettings(prev => ({ ...prev, ...newSettings }));
   }, [
     settings.ghostPersonality.id, 
     settings.soundEnabled, 
@@ -182,7 +182,7 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose, settings, onSettin
 
   const handleChange = (key: string, value: any) => {
     const newSettings = { ...localSettings, [key]: value };
-    setLocalSettings(newSettings);
+    setLocalSettings(prev => ({ ...prev, ...newSettings }));
     // Track if any changes have been made
     console.log('🔧 Settings changed:', key, '=', value, 'hasChanges will be set to true');
     setHasChanges(true);
@@ -816,15 +816,6 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose, settings, onSettin
               className="px-2 py-1 bg-haunted-700 rounded text-white text-xs hover:bg-haunted-600 transition-colors"
             >
               Clear Background
-            </button>
-            <button
-              onClick={() => {
-                // Set a default spooky background
-                handleChange('roomWallpaper', '/uploads/room-wallpapers/graveyard-bg.jpg');
-              }}
-              className="px-2 py-1 bg-haunted-700 rounded text-white text-xs hover:bg-haunted-600 transition-colors"
-            >
-              Default Spooky
             </button>
           </div>
           <div className="text-xs text-haunted-400">Upload a custom background image for your ghostly realm</div>

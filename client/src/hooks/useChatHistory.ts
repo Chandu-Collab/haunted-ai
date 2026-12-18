@@ -98,7 +98,11 @@ export default function useChatHistory() {
 
   const exportChatHistory = async (sessionId: string, format: 'txt' | 'json' = 'txt') => {
     try {
-      await downloadFile('/api/chat/export', { sessionId }, `chat_history_${sessionId}.txt`);
+      await downloadFile(
+        '/api/chat/export',
+        { sessionId, format },
+        `chat_history_${sessionId}.${format}`
+      );
       return true;
     } catch (e) {
       console.error('Failed to export:', e);

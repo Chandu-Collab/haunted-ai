@@ -27,27 +27,10 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({ sessionId, onClose, onLoadCon
     copyToClipboard
   } = useChatHistory();
 
-  // Load available sessions and current session
+  // Load available sessions and current session (B14: no fake demo seeding)
   useEffect(() => {
-    console.log('ChatHistory: Loading sessions for sessionId:', sessionId);
-    loadAvailableSessions().then(loadedSessions => {
-      console.log('ChatHistory: Loaded sessions:', loadedSessions);
-      
-      // If no sessions exist, create a demo session for testing
-      if (loadedSessions.length === 0) {
-        console.log('ChatHistory: No sessions found, creating demo session');
-        saveSessionToStorage(sessionId);
-        // Create a few demo sessions for testing
-        const demoSessions = [
-          sessionId,
-          `session-demo-${Date.now() - 86400000}`, // Yesterday
-          `session-demo-${Date.now() - 172800000}`, // 2 days ago
-        ];
-        localStorage.setItem('chatSessions', JSON.stringify(demoSessions));
-        loadAvailableSessions(); // Reload to show the demo sessions
-      }
-    });
     saveSessionToStorage(sessionId);
+    loadAvailableSessions();
   }, [sessionId]);
 
   // Load messages for selected session

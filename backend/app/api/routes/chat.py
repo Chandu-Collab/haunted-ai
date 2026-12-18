@@ -3,12 +3,12 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 
 from app.api.deps import AI, DB, Chat, Games, OptionalUser, SettingsDep, Weather
 from app.core.rate_limit import limit
-from app.models import ChatMessage
+from app.models import ChatMessage, Room, RoomMember
 from app.schemas import (
     AnalyzeImageBody,
     MessageOut,
@@ -22,7 +22,36 @@ from app.services.weather import weather_prompt
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
-HISTORY_LIMIT = 50
+
+async def _ensure_scope_access(
+    db, session_id: str | None, room_id: int | None, user
+) -> None:
+    """B12: Ensure only the session owner reads a user-owned session, and only members
+    read non-public rooms."""
+    if session_id:
+        owner_id = await db.scalar(
+            select(ChatMessage.user_id)
+            .where(ChatMessage.session_id == session_id, ChatMessage.user_id.is_not(None))
+            .limit(1)
+        )
+        if owner_id is not None and (user is None or user.id != owner_id):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "You do not have access to this conversation"
+            )
+    if room_id is not None:
+        room = await db.get(Room, room_id)
+        if room is not None and room.privacy != "public":
+            if user is None:
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Login required for this room")
+            is_member = await db.scalar(
+                select(RoomMember.id).where(
+                    RoomMember.room_id == room_id, RoomMember.user_id == user.id
+                )
+            )
+            if not is_member:
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN, "You are not a member of this room"
+                )
 
 
 def _scope_filter(session_id: str | None, room_id: int | None):
@@ -53,8 +82,13 @@ async def personalities() -> list[dict]:
 
 
 @router.get("/history/{session_id}", response_model=list[MessageOut])
-async def history(session_id: str, db: DB) -> list[MessageOut]:
-    return [MessageOut.of(m) for m in await _latest(db, session_id, HISTORY_LIMIT)]
+async def history(
+    session_id: str, db: DB, settings: SettingsDep, user: OptionalUser
+) -> list[MessageOut]:
+    await _ensure_scope_access(db, session_id, None, user)
+    return [
+        MessageOut.of(m) for m in await _latest(db, session_id, settings.chat_history_limit)
+    ]
 
 
 async def _prepare(body: SendMessageBody, chat, db, settings, user):
@@ -84,7 +118,7 @@ async def send(
     prepared = await _prepare(body, chat, db, settings, user)
     reply = await chat.generate(prepared)
     ghost = await chat.finish(db, prepared, reply)
-    messages = await _latest(db, body.session_id, HISTORY_LIMIT)
+    messages = await _latest(db, body.session_id, settings.chat_history_limit)
     return SendMessageResponse(
         messages=[MessageOut.of(m) for m in messages],
         reply=ghost.content,
@@ -133,10 +167,12 @@ async def send_stream(
 @router.get("/search", response_model=list[MessageOut])
 async def search(
     db: DB,
+    user: OptionalUser,
     q: str | None = Query(default=None, max_length=200),
     session_id: str | None = Query(default=None, alias="sessionId"),
     room_id: int | None = Query(default=None, alias="roomId"),
 ) -> list[MessageOut]:
+    await _ensure_scope_access(db, session_id, room_id, user)
     statement = select(ChatMessage).where(*_scope_filter(session_id, room_id))
     if q:
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -145,20 +181,31 @@ async def search(
     return [MessageOut.of(m) for m in rows.all()]
 
 
-@router.get("/export", response_class=PlainTextResponse)
+@router.get("/export")
 async def export(
     db: DB,
+    user: OptionalUser,
     session_id: str | None = Query(default=None, alias="sessionId"),
     room_id: int | None = Query(default=None, alias="roomId"),
-) -> PlainTextResponse:
-    rows = await db.scalars(
-        select(ChatMessage)
-        .where(*_scope_filter(session_id, room_id))
-        .order_by(ChatMessage.created_at, ChatMessage.is_ghost)
-        .limit(5000)
-    )
+    fmt: str = Query(default="txt", alias="format", pattern="^(txt|json)$"),
+):
+    await _ensure_scope_access(db, session_id, room_id, user)
+    rows = (
+        await db.scalars(
+            select(ChatMessage)
+            .where(*_scope_filter(session_id, room_id))
+            .order_by(ChatMessage.created_at, ChatMessage.is_ghost)
+            .limit(5000)
+        )
+    ).all()
+    if fmt == "json":
+        payload = [MessageOut.of(m).model_dump(mode="json", by_alias=True) for m in rows]
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": 'attachment; filename="spooky_chat_log.json"'},
+        )
     lines = ["👻 Spooky Chat Log", ""]
-    for m in rows.all():
+    for m in rows:
         when = m.created_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         lines.append(f"[{when}] {'Ghost' if m.is_ghost else 'You'}: {m.content}")
     return PlainTextResponse(

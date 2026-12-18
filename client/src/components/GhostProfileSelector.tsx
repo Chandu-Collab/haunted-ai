@@ -46,7 +46,7 @@ export default function GhostProfileSelector({ onSelect, currentGhostId, onClose
           </li>
         ))}
       </ul>
-      <button className="mt-2 sm:mt-4 px-2 sm:px-3 py-1 bg-haunted-600 rounded text-xs sm:text-base" onClick={fetchGhosts}>Refresh</button>
+      <button className="mt-2 sm:mt-4 px-2 sm:px-3 py-1 bg-haunted-600 rounded text-xs sm:text-base" onClick={() => fetchGhosts()}>Refresh</button>
     </div>
   );
 }

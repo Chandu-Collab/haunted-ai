@@ -121,7 +121,10 @@ async def update_appearance(body: AppearanceBody, user: CurrentUser, db: DB) -> 
 
 
 @router.post("/{ghost_id}/stats")
-async def update_stats(ghost_id: str, body: GhostStatsBody, db: DB) -> dict:
+async def update_stats(
+    ghost_id: str, body: GhostStatsBody, user: CurrentUser, db: DB
+) -> dict:
+    """B11: Require login and store one rating per user instead of overwriting globally."""
     ghost = await _get(db, ghost_id)
     stats = {**_FRESH_STATS, **(ghost.stats or {})}
     times = stats["timesUsed"] + 1
@@ -133,7 +136,10 @@ async def update_stats(ghost_id: str, body: GhostStatsBody, db: DB) -> dict:
     if body.room_id is not None:
         stats["favoriteRooms"] = sorted({*map(str, stats["favoriteRooms"]), str(body.room_id)})
     if body.rating is not None:
-        stats["userRating"] = body.rating
+        ratings = dict(stats.get("ratingsByUser") or {})
+        ratings[user.id] = float(body.rating)
+        stats["ratingsByUser"] = ratings
+        stats["userRating"] = round(sum(ratings.values()) / len(ratings), 2)
     ghost.stats = stats
     await db.commit()
     return {"success": True, "stats": stats}

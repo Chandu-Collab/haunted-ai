@@ -55,7 +55,9 @@ def create_app(
     app.state.settings = settings
     app.state.ai = provider
     app.state.weather_service = weather_service
-    app.state.chat_service = ChatService(provider, weather_service)
+    app.state.chat_service = ChatService(
+        provider, weather_service, history_turns=settings.chat_history_turns
+    )
     app.state.games_service = GamesService(provider)
     app.state.memory_service = AIMemoryService(provider)
     app.state.limiters = {

@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import React, { useState, useRef, useEffect, useCallback, FormEvent, Suspense } from 'react';
 import useGhostInteractions, { useSeanceMode } from './hooks/useGhostInteractions';
 import useRooms from './hooks/useRooms';
@@ -72,8 +71,26 @@ interface EnhancedMessage extends Message {
   analysis?: AIAnalysis;
 }
 
+const SESSION_STORAGE_KEY = 'haunted_session_id';
+
+function loadOrCreateSessionId(): string {
+  try {
+    const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (saved) return saved;
+  } catch {
+    /* ignore storage errors */
+  }
+  const fresh = `session-${Math.random().toString(36).substring(2, 11)}`;
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, fresh);
+  } catch {
+    /* ignore storage errors */
+  }
+  return fresh;
+}
+
 const App = () => {
-  const [sessionId] = useState(`session-${Math.random().toString(36).substring(2, 9)}`);
+  const [sessionId, setSessionId] = useState<string>(() => loadOrCreateSessionId());
   // Seance mode state for chat feature
   const seanceMode = useSeanceMode(sessionId);
   const { rooms, fetchRooms } = useRooms();
@@ -87,10 +104,7 @@ const App = () => {
   const [showRelationshipTracker, setShowRelationshipTracker] = useState(false);
   const [showMemoryVault, setShowMemoryVault] = useState(false);
   const [showSentimentDashboard, setShowSentimentDashboard] = useState(false);
-  // AI Memory Hook
-  const { autoStoreMemory, analyzeMessageSentiment, updateGhostRelationship } = useAIMemory();
-  
-  // Room join handler
+  // Memory, sentiment and relationship updates now run server-side during chat send (B6, D1)
   const { user } = useAuth();
   const { saveSessionToStorage } = useChatHistory();
   const { rituals, loading: ritualsLoading, fetchRituals } = usePersonalRituals();
@@ -558,11 +572,13 @@ const App = () => {
 
   // Track spoken ghost messages to avoid repeat TTS
   const spokenGhostIds = useRef<Set<string>>(new Set());
+  const [pendingGhostMsgId, setPendingGhostMsgId] = useState<string | null>(null);
   useEffect(() => {
     messages.forEach((message) => {
       if (
         message.isGhost &&
         message.content &&
+        message.id !== pendingGhostMsgId &&
         !spokenGhostIds.current.has(message.id)
       ) {
         speakText(
@@ -580,9 +596,7 @@ const App = () => {
         spokenGhostIds.current.add(message.id);
       }
     });
-  }, [messages, appSettings.ghostPersonality, voiceEffect, speakText, playSyntheticSound, getVoiceForPersonality]);
-
-  const [pendingGhostMsgId, setPendingGhostMsgId] = useState<string | null>(null);
+  }, [messages, pendingGhostMsgId, appSettings.ghostPersonality, voiceEffect, speakText, playSyntheticSound, getVoiceForPersonality]);
 
   const sendMessage = useCallback(async (messageContent: string, imageBase64?: string, fromVoiceInput: boolean = false) => {
     if (!messageContent.trim() && !imageBase64) return;
@@ -602,21 +616,6 @@ const App = () => {
     setInput('');
     setIsTyping(true);
 
-    // AI Memory Integration: Auto-store user message
-    if (user && messageContent.trim()) {
-      try {
-        await autoStoreMemory(messageContent, true, appSettings.ghostPersonality.id);
-        
-        // Analyze sentiment of user message
-        const sentiment = await analyzeMessageSentiment(userMessage.id, messageContent);
-        if (sentiment) {
-          userMessage.moodAnalysis = sentiment;
-        }
-      } catch (error) {
-        console.error('AI Memory processing error:', error);
-      }
-    }
-
     // Play message sound for user message
     if (appSettings.soundEnabled) {
       playSyntheticSound('message');
@@ -634,11 +633,11 @@ const App = () => {
       personalityId: appSettings.ghostPersonality.id
     }]);
 
-    // Fetch full AI reply from backend and translate if needed
+    // Fetch full AI reply from backend (memory, sentiment & relationship are handled server-side)
     (async () => {
       try {
         const chatBody = {
-          content: messageContent,
+          content: messageContent || 'Please look at this image and share your thoughts.',
           sessionId,
           personalityId: appSettings.ghostPersonality.id,
           ...(imageBase64 && { imageBase64 }),
@@ -646,6 +645,7 @@ const App = () => {
         };
         // Stream the reply so the ghost "types" it word by word
         let aiReply = '';
+        let replyAnalysis: AIAnalysis | null = null;
         try {
           let streamed = '';
           const done = await streamChat(chatBody, piece => {
@@ -655,6 +655,9 @@ const App = () => {
             ));
           });
           aiReply = done.message?.content || streamed;
+          if (done.analysis) {
+            replyAnalysis = done.analysis as AIAnalysis;
+          }
         } catch (streamError) {
           // Only retry with the regular endpoint when the stream couldn't start at all
           // (network/proxy trouble). Other errors would save the message twice.
@@ -666,38 +669,21 @@ const App = () => {
             ? [...data.messages].reverse().find((m: any) => m.isGhost)
             : null;
           aiReply = lastGhost?.content || data?.reply || '';
+          if (data?.analysis) {
+            replyAnalysis = data.analysis as AIAnalysis;
+          }
         }
-        // Hauntify the ghost reply
-        let haunted = hauntifyMessage(aiReply);
-        // Translate if needed
-        if (appSettings.language && appSettings.language !== 'en') {
-          // Translation now handled by Gemini model directly
+        // B10: Update mood visualizer from server analysis
+        if (replyAnalysis) {
+          setCurrentAnalysis(replyAnalysis);
         }
+        // B1: Use the ghost reply as returned by the backend without garbling it
         setMessages(prev => prev.map(msg =>
-          msg.id === ghostMsgId ? { ...msg, content: haunted } : msg
+          msg.id === ghostMsgId ? { ...msg, content: aiReply } : msg
         ));
         // Play ghost sound when ghost message is received
         if (appSettings.soundEnabled) {
           playSyntheticSound('ghost');
-        }
-
-        // AI Memory Integration: Update relationship based on conversation
-        if (user && messageContent.trim()) {
-          try {
-            const sentiment = userMessage.moodAnalysis?.overallSentiment || 0;
-            const topics = userMessage.moodAnalysis?.topics || [];
-            
-            await updateGhostRelationship(appSettings.ghostPersonality.id, {
-              sentiment,
-              topics,
-              duration: 30, // Approximate conversation time
-              trustChange: sentiment > 0 ? 0.5 : -0.2,
-              intimacyChange: messageContent.length > 50 ? 0.3 : 0.1,
-              fearChange: sentiment < -0.5 ? 0.3 : -0.1
-            });
-          } catch (error) {
-            console.error('Relationship update error:', error);
-          }
         }
       } catch (err) {
         setMessages(prev => prev.map(msg =>
@@ -708,7 +694,7 @@ const App = () => {
         setPendingGhostMsgId(null);
       }
     })();
-  }, [appSettings.ghostPersonality, appSettings.soundEnabled, playSyntheticSound, generateId, setMessages, setInput, setIsTyping, sessionId, appSettings.language, saveSessionToStorage]);
+  }, [appSettings.ghostPersonality, appSettings.soundEnabled, appSettings.language, playSyntheticSound, generateId, setMessages, setInput, setIsTyping, sessionId, saveSessionToStorage]);
 
   // Handle form submission
   const handleSubmit = (e: FormEvent) => {
@@ -716,8 +702,8 @@ const App = () => {
     sendMessage(input);
   };
 
-  // Handle image analysis
-  const handleImageAnalyzed = useCallback((analysis: ImageAnalysis) => {
+  // Handle image analysis (B4: attach the actual image to the user's chat message)
+  const handleImageAnalyzed = useCallback((analysis: ImageAnalysis, imageBase64?: string) => {
     if (appSettings.imageAnalysisEnabled) {
       addNotification({
         type: 'info',
@@ -725,10 +711,8 @@ const App = () => {
         message: `The ghost sees: ${analysis.mood} atmosphere`,
         duration: 4000
       });
-      
-      // Send a message about the image
-      const imageMessage = `I can see through the ethereal veil... ${analysis.ghostReaction}`;
-      sendMessage(imageMessage);
+
+      sendMessage('I shared an image with you. What do you sense in it?', imageBase64);
     }
   }, [appSettings.imageAnalysisEnabled, addNotification, sendMessage]);
 
@@ -826,93 +810,6 @@ const App = () => {
     </div>
   );
 
-  // --- RANDOMIZE/HAUNT THE MESSAGE ---
-  function hauntifyMessage(text: string): string {
-    if (!text) return '';
-    // Ghostly prefixes, suffixes, and interjections
-    const ghostPrefixes = [
-      '👻 Whisper from beyond: ',
-      '💀 The spirits murmur: ',
-      '🌫️ In the mist, a voice: ',
-      '🕯️ A chill in the air: ',
-      '🔮 The veil parts: '
-    ];
-    const ghostSuffixes = [
-      '...from the other side.',
-      '...echoes in the darkness.',
-      '...as the candle flickers.',
-      '...in the haunted halls.',
-      '...whispered by unseen souls.'
-    ];
-    const interjections = [
-      '...psst...',
-      '...beware...',
-      '...can you feel the chill?...',
-      '...shhh... listen...',
-      '...the spirits stir...',
-      '...do you sense it?...',
-      '...the veil is thin tonight...'
-    ];
-    // Shorten the message to 1-3 sentences max
-    let sentencesRaw = text.match(/[^.!?]+[.!?]?/g);
-    let sentences: string[] = Array.isArray(sentencesRaw) ? Array.from(sentencesRaw) : [text];
-    if (sentences.length > 3) {
-      // Randomly pick 1-3 sentences to keep
-      const keepCount = 1 + Math.floor(Math.random() * 3);
-      // Shuffle sentences
-      for (let i = sentences.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [sentences[i], sentences[j]] = [sentences[j], sentences[i]];
-      }
-      sentences = sentences.slice(0, keepCount);
-    }
-    let hauntedText = sentences.join(' ').trim();
-    // Ghostly language replacements
-    hauntedText = hauntedText
-      .replace(/\bhello\b/gi, 'Greetings, mortal')
-      .replace(/\bhi\b/gi, 'Hail, wanderer')
-      .replace(/\bhow are you\b/gi, 'How fares thy soul?')
-      .replace(/\bfriend\b/gi, 'kindred spirit')
-      .replace(/\bI am\b/gi, 'I remain')
-      .replace(/\bmy name is\b/gi, 'They once called me')
-      .replace(/\bsee you\b/gi, 'May our spirits cross again')
-      .replace(/\bgoodbye\b/gi, 'Farewell, until the next haunting')
-      .replace(/\bthanks?\b/gi, 'You have my spectral gratitude')
-      .replace(/\bplease\b/gi, 'I beseech thee')
-      .replace(/\bhelp\b/gi, 'Summon aid from the beyond')
-      .replace(/\bafraid\b/gi, 'shrouded in dread')
-      .replace(/\bscared\b/gi, 'haunted by fear')
-      .replace(/\bsecret\b/gi, 'ancient secret')
-      .replace(/\bmagic\b/gi, 'eldritch magic')
-      .replace(/\bstrange\b/gi, 'otherworldly')
-      .replace(/\bweird\b/gi, 'unnatural')
-      .replace(/\bghost\b/gi, 'restless spirit')
-      .replace(/\bspirit\b/gi, 'wandering soul')
-      .replace(/\bdead\b/gi, 'departed')
-      .replace(/\bdeath\b/gi, 'eternal slumber')
-      .replace(/\bnight\b/gi, 'witching hour')
-      .replace(/\bdark\b/gi, 'shadowed')
-      .replace(/\bchill\b/gi, 'icy chill')
-      .replace(/\bsee\b/gi, 'behold')
-      .replace(/\bwait\b/gi, 'linger')
-      .replace(/\bsoon\b/gi, 'ere long')
-      .replace(/\bnow\b/gi, 'in this very moment')
-      .replace(/\bforever\b/gi, 'for all eternity');
-    // Randomly insert a spirit whisper/interjection in the middle
-    if (hauntedText.length > 30 && Math.random() < 0.5) {
-      const words = hauntedText.split(' ');
-      const insertAt = Math.floor(words.length / 2);
-      words.splice(insertAt, 0, interjections[Math.floor(Math.random() * interjections.length)]);
-      hauntedText = words.join(' ');
-    }
-    // Compose haunted message
-    const prefix = ghostPrefixes[Math.floor(Math.random() * ghostPrefixes.length)];
-    const suffix = ghostSuffixes[Math.floor(Math.random() * ghostSuffixes.length)];
-    const addInterjection = Math.random() < 0.6;
-    const interjection = addInterjection ? `\n${interjections[Math.floor(Math.random() * interjections.length)]}` : '';
-    return `${prefix}${hauntedText}${interjection} ${suffix}`;
-  }
-
   return (
     <>
       {floatingSelector}
@@ -951,7 +848,7 @@ const App = () => {
           )}
           
           {/* Debug info */}
-          {process.env.NODE_ENV === 'development' && appSettings.roomWallpaper && (
+          {import.meta.env.DEV && appSettings.roomWallpaper && (
             <div className="fixed top-4 right-4 bg-black/50 text-white p-2 text-xs rounded z-50">
               Background: {appSettings.roomWallpaper ? 'Yes' : 'No'}<br/>
               3D Enabled: {appSettings.motion3DSettings?.enabled ? 'Yes' : 'No'}<br/>

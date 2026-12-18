@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useImageAnalysis, ImageAnalysis } from '../hooks/useImageAnalysis';
 
 interface ImageUploadProps {
-  onImageAnalyzed?: (analysis: ImageAnalysis) => void;
+  onImageAnalyzed?: (analysis: ImageAnalysis, imageBase64?: string) => void;
   personalityId?: string;
   className?: string;
   // Global analysis preferences as defaults
@@ -63,10 +63,18 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
 
+    // Read base64 so the caller can attach the image to the chat message (B4)
+    const imageBase64 = await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+      reader.onerror = () => resolve(undefined);
+      reader.readAsDataURL(file);
+    });
+
     // Analyze the image with enhanced preferences
     const analysis = await analyzeImage(file, personalityId, analysisPreferences);
     if (analysis) {
-      onImageAnalyzed?.(analysis);
+      onImageAnalyzed?.(analysis, imageBase64);
     }
   };
 

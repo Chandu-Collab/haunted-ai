@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
-from app.models import ChatMessage
-from app.services import content, safety, sentiment, session_memory, stories
+from app.models import ChatMessage, GhostProfile, Memory, Relationship, SentimentRecord
+from app.services import ai_memory, content, safety, sentiment, session_memory, stories
 from app.services.ai import AIError, AIProvider, GenerationOptions, ImageInput, Turn
 from app.services.weather import WeatherService, weather_prompt
 
@@ -104,6 +104,60 @@ def fallback_reply(personality: dict[str, Any]) -> str:
     return random.choice(personality.get("fallbackLines") or ["...the ghost is silent..."])
 
 
+def _custom_personality_from_profile(ghost: GhostProfile) -> dict[str, Any]:
+    """Build a chat personality dict from a user-created GhostProfile row."""
+    traits = [str(t) for t in (ghost.personality_traits or []) if t]
+    trait_text = ", ".join(traits) if traits else "mysterious and atmospheric"
+    voice = ghost.voice_settings or {}
+    backstory = ghost.backstory.strip() if ghost.backstory else ""
+    return {
+        "id": ghost.id,
+        "name": ghost.name,
+        "emoji": ghost.emoji or "👻",
+        "color": ghost.color or "#8a4fff",
+        "description": backstory[:240],
+        "backstory": backstory,
+        "systemPrompt": (
+            f"You are {ghost.name}, a custom haunted spirit. "
+            f"Your personality traits are: {trait_text}. "
+            f"Your activity level is {ghost.activity_level}. "
+            + (f"Your backstory: {backstory}" if backstory else "")
+        ).strip(),
+        "responseStyle": {
+            "tone": traits[0] if traits else "mysterious",
+            "vocabulary": "evocative",
+            "lengthPreference": "moderate",
+        },
+        "voiceSettings": {
+            "rate": voice.get("rate", 1.0),
+            "pitch": voice.get("pitch", 1.0),
+            "volume": voice.get("volume", 1.0),
+            "gender": voice.get("gender", "neutral"),
+        },
+        "weatherSensitivity": 0.6,
+        "moodResponses": {},
+        "fallbackLines": [f"*{ghost.name} fades momentarily into the mist...*"],
+    }
+
+
+def _long_term_memory_prompt(
+    memories: Sequence[Memory], relationship: Relationship | None
+) -> str:
+    lines: list[str] = []
+    if relationship is not None:
+        lines.append(
+            f"Relationship status: {relationship.status} "
+            f"(trust {relationship.trust_level:.0f}, intimacy {relationship.intimacy_level:.0f}, "
+            f"affection {relationship.affection_level:.0f}, "
+            f"conversations {relationship.conversation_count})."
+        )
+    if memories:
+        lines.append("Long-term memories about this visitor:")
+        for m in memories:
+            lines.append(f"- ({m.memory_type}, {ai_memory.memory_age(m.created_at)}) {m.content}")
+    return "\n".join(lines)
+
+
 @dataclass
 class PreparedReply:
     personality: dict[str, Any]
@@ -115,12 +169,30 @@ class PreparedReply:
     context: dict[str, Any]
     risk: str | None
     topics: list[str] = field(default_factory=list)
+    user_text: str = ""
 
 
 class ChatService:
-    def __init__(self, ai: AIProvider, weather: WeatherService) -> None:
+    def __init__(
+        self,
+        ai: AIProvider,
+        weather: WeatherService,
+        *,
+        history_turns: int = HISTORY_TURNS,
+    ) -> None:
         self.ai = ai
         self.weather = weather
+        self.history_turns = history_turns
+
+    async def resolve_personality(
+        self, db: AsyncSession, personality_id: str | None
+    ) -> dict[str, Any]:
+        """Return a built-in personality, or look up a custom GhostProfile by UUID."""
+        if personality_id and not content.has_personality(personality_id):
+            ghost = await db.get(GhostProfile, personality_id)
+            if ghost is not None:
+                return _custom_personality_from_profile(ghost)
+        return content.get_personality(personality_id)
 
     async def recent_messages(self, db: AsyncSession, session_id: str, limit: int) -> list:
         rows = await db.scalars(
@@ -142,11 +214,11 @@ class ChatService:
         image: ImageInput | None,
         user_id: str | None,
     ) -> PreparedReply:
-        personality = content.get_personality(personality_id)
+        personality = await self.resolve_personality(db, personality_id)
         mood = sentiment.analyze_mood(content_text)
         risk = safety.detect_risk(content_text)
 
-        history = await self.recent_messages(db, session_id, HISTORY_TURNS)
+        history = await self.recent_messages(db, session_id, self.history_turns)
         context = sentiment.contextual_factors(conversation_length=len(history) + 1)
 
         user_message = ChatMessage(
@@ -167,6 +239,29 @@ class ChatService:
             memory_record.profile, content_text, mood
         )
 
+        # D2 & G1: Signed-in users get long-term memories and relationship status in the prompt;
+        # guests use session memory only.
+        memory_sections = [session_memory.memory_prompt(memory_record.profile, personality["id"])]
+        if user_id:
+            lt_memories = (
+                await db.scalars(
+                    select(Memory)
+                    .where(Memory.user_id == user_id)
+                    .order_by(Memory.importance.desc(), Memory.created_at.desc())
+                    .limit(5)
+                )
+            ).all()
+            relationship = await db.scalar(
+                select(Relationship).where(
+                    Relationship.user_id == user_id,
+                    Relationship.ghost_personality_id == personality["id"],
+                )
+            )
+            lt_text = _long_term_memory_prompt(lt_memories, relationship)
+            if lt_text:
+                memory_sections.append(lt_text)
+        memory_text = "\n\n".join(s for s in memory_sections if s)
+
         weather_data = None
         if personality.get("weatherSensitivity", 0) > 0.5:
             weather_data = await self.weather.current()
@@ -178,7 +273,7 @@ class ChatService:
         system = build_system_prompt(
             personality,
             mood=mood,
-            memory_text=session_memory.memory_prompt(memory_record.profile, personality["id"]),
+            memory_text=memory_text,
             weather_text=weather_prompt(weather_data),
             story_text=story_text,
             language=language,
@@ -200,6 +295,7 @@ class ChatService:
             context=context,
             risk=risk,
             topics=mood.get("topics", []),
+            user_text=content_text,
         )
 
     async def generate(self, prepared: PreparedReply) -> str:
@@ -240,6 +336,96 @@ class ChatService:
         memory_record.profile = session_memory.record_exchange(
             memory_record.profile, prepared.personality["id"], prepared.topics
         )
+
+        # B6 & D1: Record sentiment once (from prepared.mood, no second Gemini call),
+        # update relationship, and store noteworthy long-term memory for signed-in users.
+        user_id = prepared.user_message.user_id
+        if user_id and prepared.user_text:
+            mood = prepared.mood
+            overall = float(mood.get("overallSentiment") or 0.0)
+            emotions = mood.get("emotions") or {}
+            db.add(
+                SentimentRecord(
+                    user_id=user_id,
+                    message_id=prepared.user_message.id,
+                    content=prepared.user_text,
+                    overall_sentiment=overall,
+                    emotions={
+                        k: float(emotions.get(k, 0.0))
+                        for k in ("joy", "sadness", "anger", "fear", "surprise", "disgust")
+                    },
+                    stress_level=float(emotions.get("fear", 0.0)),
+                    engagement_level=0.5,
+                    topics=prepared.topics or ["general"],
+                    contextual_factors={
+                        "timeOfDay": prepared.context.get("timeOfDay", sentiment.time_of_day()),
+                        "source": "keywords",
+                    },
+                )
+            )
+            if len(prepared.user_text) >= 15:
+                db.add(
+                    Memory(
+                        user_id=user_id,
+                        content=prepared.user_text,
+                        memory_type="conversation",
+                        context=prepared.personality["id"],
+                        importance=ai_memory.importance(prepared.user_text, "conversation"),
+                        emotional_weight=ai_memory.emotional_weight(prepared.user_text),
+                        tags=ai_memory.tags_for(prepared.user_text),
+                    )
+                )
+            rel = await db.scalar(
+                select(Relationship).where(
+                    Relationship.user_id == user_id,
+                    Relationship.ghost_personality_id == prepared.personality["id"],
+                )
+            )
+            if rel is None:
+                rel = Relationship(
+                    user_id=user_id,
+                    ghost_personality_id=prepared.personality["id"],
+                    trust_level=0.0,
+                    intimacy_level=0.0,
+                    fear_level=10.0,
+                    affection_level=0.0,
+                    conversation_count=0,
+                    total_interaction_time=0,
+                    milestones=[],
+                    status="stranger",
+                )
+                db.add(rel)
+            prev_status = rel.status
+            rel.conversation_count += 1
+            rel.total_interaction_time += 30
+            rel.last_interaction = utcnow()
+            strength = abs(overall)
+            trust_delta = 0.5 if overall > 0 else -0.2
+            intimacy_delta = 0.3 if len(prepared.user_text) > 50 else 0.1
+            fear_delta = 0.3 if overall < -0.5 else -0.1
+            rel.trust_level += trust_delta * strength
+            rel.intimacy_level += intimacy_delta * strength
+            rel.fear_level += fear_delta
+            if overall > 0.3:
+                rel.affection_level += 0.5
+                rel.trust_level += 0.2
+                rel.intimacy_level += 0.3
+                rel.fear_level -= 0.1
+            elif overall < -0.3:
+                rel.trust_level -= 0.3
+                rel.fear_level += 0.5
+                rel.affection_level -= 0.2
+            rel.trust_level = max(-100.0, min(100.0, rel.trust_level))
+            rel.intimacy_level = max(0.0, min(100.0, rel.intimacy_level))
+            rel.fear_level = max(0.0, min(100.0, rel.fear_level))
+            rel.affection_level = max(0.0, min(100.0, rel.affection_level))
+            rel.status = ai_memory.relationship_status(rel)
+            if rel.status != prev_status:
+                rel.milestones = [
+                    *(rel.milestones or []),
+                    {"status": rel.status, "at": rel.last_interaction.isoformat()},
+                ]
+
         await db.commit()
         return ghost_message
 

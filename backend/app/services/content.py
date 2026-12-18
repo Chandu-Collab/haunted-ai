@@ -22,6 +22,11 @@ def _personality_index() -> dict[str, dict[str, Any]]:
     return {p["id"]: p for p in personalities()}
 
 
+def has_personality(personality_id: str | None) -> bool:
+    """Return True if personality_id matches a built-in personality."""
+    return bool(personality_id) and personality_id in _personality_index()
+
+
 def get_personality(personality_id: str | None) -> dict[str, Any]:
     """The requested personality, or the default one for unknown ids."""
     index = _personality_index()

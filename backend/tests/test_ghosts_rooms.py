@@ -34,8 +34,24 @@ async def test_ghost_profiles_owner_rules(client):
     listed = (await client.get(f"/api/ghosts?createdBy={owner['id']}")).json()
     assert [g["name"] for g in listed] == ["Wailing Wendy"]
 
-    stats = await client.post(f"/api/ghosts/{ghost['id']}/stats", json={"sessionLength": 120})
+    assert (
+        await client.post(f"/api/ghosts/{ghost['id']}/stats", json={"sessionLength": 120})
+    ).status_code == 401
+    stats = await client.post(
+        f"/api/ghosts/{ghost['id']}/stats",
+        json={"sessionLength": 120, "rating": 5},
+        headers=owner["headers"],
+    )
+    assert stats.status_code == 200
     assert stats.json()["stats"]["timesUsed"] == 1
+    assert stats.json()["stats"]["userRating"] == 5.0
+    stats_other = await client.post(
+        f"/api/ghosts/{ghost['id']}/stats",
+        json={"sessionLength": 60, "rating": 3},
+        headers=other["headers"],
+    )
+    assert stats_other.json()["stats"]["timesUsed"] == 2
+    assert stats_other.json()["stats"]["userRating"] == 4.0
 
     assert (
         await client.delete(f"/api/ghosts/{ghost['id']}", headers=other["headers"])

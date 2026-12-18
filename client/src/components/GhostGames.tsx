@@ -21,29 +21,7 @@ const GAME_MODES = [
   { key: 'word', label: 'Word Hunt', emoji: '📝', description: 'Unscramble spooky words' },
 ];
 
-const DIFFICULTY_LEVELS = [
-  { key: 'easy', label: 'Easy', emoji: '😊', timeLimit: 60, points: 10 },
-  { key: 'medium', label: 'Medium', emoji: '😤', timeLimit: 45, points: 20 },
-  { key: 'hard', label: 'Hard', emoji: '😱', timeLimit: 30, points: 50 },
-  { key: 'nightmare', label: 'Nightmare', emoji: '💀', timeLimit: 15, points: 100 },
-];
-
-const POWER_UPS = [
-  { key: 'hint', label: 'Hint', emoji: '💡', cost: 50, description: 'Get a helpful clue' },
-  { key: 'time', label: 'Extra Time', emoji: '⏰', cost: 30, description: 'Add 15 seconds' },
-  { key: 'skip', label: 'Skip', emoji: '⏭️', cost: 100, description: 'Skip current question' },
-  { key: 'double', label: 'Double Points', emoji: '✨', cost: 75, description: 'Next correct answer worth 2x' },
-];
-
-const ACHIEVEMENTS = [
-  { key: 'first_win', title: 'First Victory', emoji: '🏆', description: 'Answer your first question correctly', requirement: 1 },
-  { key: 'streak_5', title: 'On Fire', emoji: '🔥', description: 'Get 5 correct answers in a row', requirement: 5 },
-  { key: 'streak_10', title: 'Unstoppable', emoji: '⚡', description: 'Get 10 correct answers in a row', requirement: 10 },
-  { key: 'speed_demon', title: 'Speed Demon', emoji: '💨', description: 'Answer 5 questions in under 10 seconds each', requirement: 5 },
-  { key: 'point_collector', title: 'Point Collector', emoji: '💰', description: 'Earn 1000 total points', requirement: 1000 },
-  { key: 'game_master', title: 'Game Master', emoji: '👑', description: 'Play all game modes', requirement: 5 },
-];
-
+import { DIFFICULTY_LEVELS, POWER_UPS, ACHIEVEMENTS } from '../config/gameConfig';
 
 const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGames({ isOpen, onClose, sessionId }, ref) {
   const { playSyntheticSound } = useAudio();
@@ -102,7 +80,7 @@ const GhostGamesComponent = forwardRef<HTMLDivElement, Props>(function GhostGame
   
   // Timer effect
   useEffect(() => {
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setInterval>;
     if (isGameActive && timeChallenge && timeLeft > 0) {
       timer = setInterval(() => {
         setTimeLeft(t => {

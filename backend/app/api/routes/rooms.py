@@ -69,23 +69,32 @@ async def _join(db, room: Room, user_id: str) -> None:
 @router.get("", response_model=list[RoomOut])
 async def list_rooms(
     db: DB,
+    settings: SettingsDep,
     type_: str | None = Query(default=None, alias="type"),
 ) -> list[RoomOut]:
     statement = select(Room).where(Room.privacy == "public")
     if type_:
         statement = statement.where(Room.type == type_)
-    rooms = (await db.scalars(statement.order_by(Room.updated_at.desc()).limit(200))).all()
+    rooms = (
+        await db.scalars(
+            statement.order_by(Room.updated_at.desc()).limit(settings.rooms_list_limit)
+        )
+    ).all()
     return [await _room_out(db, r) for r in rooms]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=RoomDetailOut)
-async def create_room(body: CreateRoomBody, user: CurrentUser, db: DB) -> RoomDetailOut:
+async def create_room(
+    body: CreateRoomBody, user: CurrentUser, db: DB, settings: SettingsDep
+) -> RoomDetailOut:
     if await db.scalar(select(Room.id).where(Room.name == body.name)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Room already exists")
     invite_code = None
     if body.privacy != "public":
         alphabet = string.ascii_uppercase + string.digits
-        invite_code = "".join(secrets.choice(alphabet) for _ in range(8))
+        invite_code = "".join(
+            secrets.choice(alphabet) for _ in range(settings.room_invite_code_length)
+        )
     room = Room(
         **body.model_dump(),
         invite_code=invite_code,

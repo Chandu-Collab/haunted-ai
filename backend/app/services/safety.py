@@ -7,6 +7,7 @@ visitor may be at risk, so the ghost drops the horror act and responds with care
 import re
 
 _SELF_HARM_PATTERNS = [
+    # English
     r"\bkill(?:ing)? myself\b",
     r"\bend(?:ing)? (?:my|it) (?:life|all)\b",
     r"\bsuicid(?:e|al)\b",
@@ -16,6 +17,28 @@ _SELF_HARM_PATTERNS = [
     r"\bhurt(?:ing)? myself\b",
     r"\bcut(?:ting)? myself\b",
     r"\bno reason to live\b",
+    # Spanish
+    r"\bquitarme la vida\b",
+    r"\bmatarme\b",
+    r"\bsuicidi(?:o|arme)\b",
+    r"\bquiero morir\b",
+    # French
+    r"\bme suicider\b",
+    r"\bveux mourir\b",
+    r"\bmettre fin [àa] ma vie\b",
+    # German
+    r"\bmich umbringen\b",
+    r"\bselbstmord\b",
+    r"\bwill nicht mehr leben\b",
+    # Portuguese
+    r"\bme matar\b",
+    r"\bquero morrer\b",
+    # Hindi (transliterated / Devanagari)
+    r"\bmarna chahta\b",
+    r"\bmarna chahti\b",
+    r"मरना चाहता",
+    r"मरना चाहती",
+    r"आत्महत्या",
 ]
 _SELF_HARM = re.compile("|".join(_SELF_HARM_PATTERNS), re.IGNORECASE)
 

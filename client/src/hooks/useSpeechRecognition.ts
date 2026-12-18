@@ -50,7 +50,7 @@ const useSpeechRecognition = (options: UseSpeechRecognitionOptions = {}): UseSpe
   
   const recognitionRef = useRef<any>(null);
   const isSupported = useRef<boolean>(false);
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Check browser support
   useEffect(() => {

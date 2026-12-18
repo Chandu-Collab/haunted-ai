@@ -1,9 +1,11 @@
+from typing import get_args
+
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AI, DB
 from app.core.rate_limit import limit
 from app.schemas import ContinueStoryBody, GenerateStoryBody, StartStoryBody, StoryChoiceBody
-from app.services import stories
+from app.services import content, stories
 
 router = APIRouter(prefix="/api/chat", tags=["stories"])
 
@@ -21,6 +23,19 @@ def _progress(state: dict) -> dict:
 @router.get("/stories")
 async def available() -> list[dict]:
     return stories.available_stories()
+
+
+@router.get("/story-options")
+async def story_options() -> dict:
+    """H3, H4, D5: Single source of truth for story genres, moods, lengths and part counts."""
+    return {
+        "genres": list(get_args(stories.Genre)),
+        "moods": list(get_args(stories.Mood)),
+        "lengths": list(get_args(stories.Length)),
+        "partsByLength": content.stories().get(
+            "partsByLength", {"short": 1, "medium": 3, "long": 5}
+        ),
+    }
 
 
 @router.post("/story/start")
